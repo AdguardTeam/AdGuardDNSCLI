@@ -41,13 +41,15 @@ type PTR struct {
 }
 
 // RDNSResolver describes the entity that resolves reverse DNS queries.
+//
+// TODO(f.setrakov): Use.
 type RDNSResolver interface {
 	// LookupPTR performs rDNS query for given addr and returns result PTR.
 	// Returned PTRs must not be modified.
 	LookupPTR(ctx context.Context, addr netip.Addr) (ptrs []*PTR, err error)
 }
 
-// RDNSResolverConfig is the configuration for [*RDNSResolver].
+// RDNSResolverConfig is the configuration for [*DefaultRDNSResolver].
 type RDNSResolverConfig struct {
 	// Clock is used to determine the remaining TTL of cache entries.  It must
 	// not be nil.
@@ -55,7 +57,7 @@ type RDNSResolverConfig struct {
 
 	// UpstreamConfig is the configuration for the upstream resolver used for
 	// reverse DNS lookups.  It must be valid according to
-	// [proxy.UpstreamConfig.ValidatePrivate].
+	// [proxy.ValidatePrivateConfig].
 	UpstreamConfig *proxy.UpstreamConfig
 }
 
@@ -108,7 +110,7 @@ func (r *DefaultRDNSResolver) LookupPTR(
 	return r.ptrFromResponse(ctx, l, resp, addr)
 }
 
-// replyFromCache gets a value from cache by addr and updates its remaining TTL.
+// replyFromCache returns copies of the cached PTRs with their remaining TTL.
 func (r *DefaultRDNSResolver) replyFromCache(addr netip.Addr) (ptrs []*PTR, ok bool) {
 	value, ok := r.cache.Get(addr.String())
 	if !ok {
@@ -125,9 +127,16 @@ func (r *DefaultRDNSResolver) replyFromCache(addr netip.Addr) (ptrs []*PTR, ok b
 		return nil, false
 	}
 
-	ptrs = entry.ptrs
-	for i := 0; i < len(ptrs); i++ {
-		ptrs[i].TTL = ttl
+	if entry.ptrs == nil {
+		return nil, true
+	}
+
+	ptrs = make([]*PTR, 0, len(entry.ptrs))
+	for _, p := range entry.ptrs {
+		ptrs = append(ptrs, &PTR{
+			Hostname: p.Hostname,
+			TTL:      ttl,
+		})
 	}
 
 	return ptrs, true
@@ -239,7 +248,7 @@ type cachedPTR struct {
 // ptrs is nil or empty.  ttl values in ptrs must be normalized.
 func (r *DefaultRDNSResolver) cacheResponse(addr netip.Addr, ptrs []*PTR) {
 	var ttl time.Duration
-	if len(ptrs) == 0 {
+	if ptrs == nil {
 		ttl = defaultCacheTTL
 	} else {
 		ttl = ptrs[0].TTL
