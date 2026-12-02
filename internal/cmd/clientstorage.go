@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdcnet"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/client"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -87,9 +88,14 @@ func newHumanIDSource(private *proxy.UpstreamConfig) (hs client.HumanIDSource) {
 		return defaultSrc
 	}
 
-	rdnsSrc := client.NewRDNSIDSource(&client.RDNSIDSourceConfig{
+	rdnsResolver := agdcnet.NewDefaultRDNSResolver(&agdcnet.RDNSResolverConfig{
 		Clock:          timeutil.SystemClock{},
 		UpstreamConfig: private,
+	})
+
+	rdnsSrc := client.NewRDNSIDSource(&client.RDNSIDSourceConfig{
+		RDNSResolver: rdnsResolver,
+		Clock:        timeutil.SystemClock{},
 	})
 
 	return client.ConsequentHumanIDSource{

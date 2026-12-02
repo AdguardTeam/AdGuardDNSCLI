@@ -41,8 +41,6 @@ type PTR struct {
 }
 
 // RDNSResolver describes the entity that resolves reverse DNS queries.
-//
-// TODO(f.setrakov): Use.
 type RDNSResolver interface {
 	// LookupPTR performs rDNS query for given addr and returns result PTR.
 	// Returned PTRs must not be modified.
