@@ -1,11 +1,13 @@
 package agdcnet
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/AdguardTeam/dnsproxy/proxy"
@@ -17,6 +19,7 @@ import (
 	"github.com/AdguardTeam/golibs/validate"
 	"github.com/miekg/dns"
 	"github.com/patrickmn/go-cache"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -44,8 +47,8 @@ type PTR struct {
 //
 // TODO(f.setrakov): Use.
 type RDNSResolver interface {
-	// LookupPTR performs rDNS query for given addr and returns result PTR.
-	// Returned PTRs must not be modified.
+	// LookupPTR performs rDNS query for given addr and returns result PTR.  It
+	// must be safe for concurrent use.  Returned PTRs must not be modified.
 	LookupPTR(ctx context.Context, addr netip.Addr) (ptrs []*PTR, err error)
 }
 
@@ -64,8 +67,9 @@ type RDNSResolverConfig struct {
 // DefaultRDNSResolver is the default [RDNSResolver] implementation, that
 // resolves rDNS requests using given upstream configuration.
 type DefaultRDNSResolver struct {
-	clock timeutil.Clock
-	ups   *proxy.UpstreamConfig
+	clock   timeutil.Clock
+	ups     *proxy.UpstreamConfig
+	queries *singleflight.Group
 
 	// cache maps string representations of [netip.Addr] to [cachedPTR] values.
 	cache *cache.Cache
@@ -75,9 +79,10 @@ type DefaultRDNSResolver struct {
 // conf must be non-nil and valid.
 func NewDefaultRDNSResolver(conf *RDNSResolverConfig) (r *DefaultRDNSResolver) {
 	return &DefaultRDNSResolver{
-		clock: conf.Clock,
-		ups:   conf.UpstreamConfig,
-		cache: cache.New(defaultCacheTTL, defaultCacheCleanupIvl),
+		clock:   conf.Clock,
+		ups:     conf.UpstreamConfig,
+		cache:   cache.New(defaultCacheTTL, defaultCacheCleanupIvl),
+		queries: &singleflight.Group{},
 	}
 }
 
@@ -85,15 +90,39 @@ func NewDefaultRDNSResolver(conf *RDNSResolverConfig) (r *DefaultRDNSResolver) {
 var _ RDNSResolver = (*DefaultRDNSResolver)(nil)
 
 // LookupPTR implements the [RDNSResolver] interface for *DefaultRDNSResolver.
-// ctx must contain a logger accessible with [slogutil.LoggerFromContext].
+// ctx must contain a logger accessible with [slogutil.LoggerFromContext].  It
+// is safe for concurrent use.
 func (r *DefaultRDNSResolver) LookupPTR(
+	ctx context.Context,
+	addr netip.Addr,
+) (ptrs []*PTR, err error) {
+	v, err, _ := r.queries.Do(addr.String(), func() (v any, err error) {
+		return r.lookupPTR(ctx, addr)
+	})
+
+	if err != nil {
+		// Don't wrap the error, because it is informative enough as is.
+		return nil, err
+	}
+
+	ptrs, ok := v.([]*PTR)
+	if !ok {
+		panic(fmt.Sprintf("bad type for singleflight result: %T(%[1]v)", v))
+	}
+
+	return ptrs, nil
+}
+
+// lookupPTR sends actual rDNS request and converts its result to valid PTR
+// values.  It is intended to be run in a singleflight group.
+func (r *DefaultRDNSResolver) lookupPTR(
 	ctx context.Context,
 	addr netip.Addr,
 ) (ptrs []*PTR, err error) {
 	ptrs, ok := r.replyFromCache(addr)
 	if ok {
 		if ptrs == nil {
-			return nil, errors.Error("no valid response was received from dns")
+			return nil, errors.ErrNoValue
 		}
 
 		return ptrs, nil
@@ -127,7 +156,7 @@ func (r *DefaultRDNSResolver) replyFromCache(addr netip.Addr) (ptrs []*PTR, ok b
 		return nil, false
 	}
 
-	if entry.ptrs == nil {
+	if len(entry.ptrs) == 0 {
 		return nil, true
 	}
 
@@ -157,8 +186,9 @@ func (r *DefaultRDNSResolver) sendDNSRequest(
 	}
 
 	req := &dns.Msg{
-		Id:       dns.Id(),
-		Compress: true,
+		Id:               dns.Id(),
+		Compress:         true,
+		RecursionDesired: true,
 		Question: []dns.Question{{
 			Name:   dns.Fqdn(rAddr),
 			Qtype:  dns.TypePTR,
@@ -200,42 +230,30 @@ func (r *DefaultRDNSResolver) ptrFromResponse(
 	resp *dns.Msg,
 	addr netip.Addr,
 ) (ptrs []*PTR, err error) {
-	var errs []error
-
-	for i, ans := range resp.Answer {
+	// TODO(f.setrakov): Consider better handling for non PTR records.
+	for _, ans := range resp.Answer {
 		ptr, ok := ans.(*dns.PTR)
 		if !ok {
 			continue
 		}
 
 		ttl := time.Duration(ptr.Hdr.Ttl) * time.Second
-		err = validate.NotEmpty("ptr ttl", ttl)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("answer: at index %d: %w", i, err))
-
-			continue
-		}
 
 		ptrs = append(ptrs, &PTR{Hostname: ptr.Ptr, TTL: ttl})
 	}
 
 	ptrs = normalizeTTLs(ptrs)
-
 	if len(ptrs) > 0 {
 		r.cacheResponse(addr, ptrs)
 
 		return ptrs, nil
 	}
 
-	l.ErrorContext(ctx, "no valid ptr dns responses were received", "addr", addr)
+	l.DebugContext(ctx, "no valid ptr dns responses were received", "addr", addr)
 
 	r.cacheResponse(addr, nil)
 
-	if err = errors.Join(errs...); err == nil {
-		err = errors.ErrNoValue
-	}
-
-	return nil, fmt.Errorf("ptr responses for %s: %w", addr, err)
+	return nil, fmt.Errorf("ptr responses for %s: %w", addr, errors.ErrNoValue)
 }
 
 // cachedPTR is a cached answer.  Zero ptr represents a negative response.
@@ -245,13 +263,20 @@ type cachedPTR struct {
 }
 
 // cacheResponse stores ptrs for its minimum TTL, or for defaultCacheTTL if
-// ptrs is nil or empty.  ttl values in ptrs must be normalized.
+// ptrs is nil or empty.  ttl values in ptrs must be normalized.  ptrs elements
+// must not be nil.
 func (r *DefaultRDNSResolver) cacheResponse(addr netip.Addr, ptrs []*PTR) {
 	var ttl time.Duration
-	if ptrs == nil {
+	if len(ptrs) == 0 {
 		ttl = defaultCacheTTL
 	} else {
 		ttl = ptrs[0].TTL
+	}
+
+	// Records with zero time-to-live are valid for current request, but must
+	// not be cached.
+	if ttl == 0 {
+		return
 	}
 
 	r.cache.Set(addr.String(), cachedPTR{until: r.clock.Now().Add(ttl), ptrs: ptrs}, ttl)
@@ -259,21 +284,17 @@ func (r *DefaultRDNSResolver) cacheResponse(addr netip.Addr, ptrs []*PTR) {
 
 // normalizeTTLs sets all the time-to-live values in orig to the minimum value.
 func normalizeTTLs(orig []*PTR) (ptrs []*PTR) {
-	if orig == nil {
+	if len(orig) == 0 {
 		return nil
 	}
 
 	ptrs = orig
+	minTTL := slices.MinFunc(ptrs, func(a, b *PTR) (res int) {
+		return cmp.Compare(a.TTL, b.TTL)
+	}).TTL
 
-	ttl := ptrs[0].TTL
-	for i := 1; i < len(ptrs); i++ {
-		if ptrs[i].TTL < ttl {
-			ttl = ptrs[i].TTL
-		}
-	}
-
-	for i := 0; i < len(ptrs); i++ {
-		ptrs[i].TTL = ttl
+	for _, p := range ptrs {
+		p.TTL = minTTL
 	}
 
 	return ptrs

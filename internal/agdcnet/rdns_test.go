@@ -11,6 +11,7 @@ import (
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdcnet"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/dnsproxy/upstream"
+	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/testutil"
@@ -170,7 +171,7 @@ func TestDefaultRDNSResolver_LookupPTR_errors(t *testing.T) {
 			assert.Empty(t, p)
 
 			p, err = r.LookupPTR(ctx, tc.addr)
-			testutil.AssertErrorMsg(t, "no valid response was received from dns", err)
+			require.ErrorIs(t, err, errors.ErrNoValue)
 			assert.Empty(t, p)
 		})
 	}
