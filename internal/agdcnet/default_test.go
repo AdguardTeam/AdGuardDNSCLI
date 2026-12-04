@@ -33,15 +33,18 @@ const (
 // testLogger is a discard logger for tests.
 var testLogger = slogutil.NewDiscardLogger()
 
+// testIPv4Str is a string version of test IPv4 address.
+const testIPv4Str = "192.0.2.1"
+
 // testIPv4 is a test IPv4 address.
-var testIPv4 = netip.MustParseAddr("192.0.2.1")
+var testIPv4 = netip.MustParseAddr(testIPv4Str)
 
 // TODO(m.kazantsev):  Consider creating DNS server only once before the
 // testcases.
 func TestDefaultRDNSResolver_LookupPTR(t *testing.T) {
 	t.Parallel()
 
-	reverseIPv4, reverseErr := dns.ReverseAddr(testIPv4.String())
+	reverseIPv4, reverseErr := dns.ReverseAddr(testIPv4Str)
 	require.NoError(t, reverseErr)
 
 	ptrHeader1 := dns.RR_Header{
@@ -113,21 +116,23 @@ func TestDefaultRDNSResolver_LookupPTR(t *testing.T) {
 			ctx := testutil.ContextWithTimeout(t, testTimeout)
 			ctx = slogutil.ContextWithLogger(ctx, testLogger)
 
-			p, err := r.LookupPTR(ctx, testIPv4)
+			ptrs, err := r.LookupPTR(ctx, testIPv4)
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, p)
+
+			assert.Equal(t, tc.want, ptrs)
 
 			// Obtain the same record from cache with its remaining TTL.
 			now = now.Add(time.Second)
 			want := tc.want
 
-			for i := 0; i < len(want); i++ {
-				want[i].TTL -= time.Second
+			for _, p := range want {
+				p.TTL -= time.Second
 			}
 
-			p, err = r.LookupPTR(ctx, testIPv4)
+			ptrs, err = r.LookupPTR(ctx, testIPv4)
 			require.NoError(t, err)
-			assert.Equal(t, want, p)
+
+			assert.Equal(t, want, ptrs)
 		})
 	}
 }
@@ -135,23 +140,35 @@ func TestDefaultRDNSResolver_LookupPTR(t *testing.T) {
 func TestDefaultRDNSResolver_LookupPTR_errors(t *testing.T) {
 	t.Parallel()
 
-	const codeRefused = dns.RcodeRefused
+	rAddr, err := netutil.IPToReversedAddr(net.IP(testIPv4.AsSlice()))
+	require.NoError(t, err)
 
 	testCases := []struct {
 		addr       netip.Addr
 		name       string
 		wantErrMsg string
+		answ       []dns.RR
 		rcode      int
 	}{{
-		name: "err_bad_rcode",
+		name: "err_servfail",
 		addr: testIPv4,
 		wantErrMsg: "response code: not equal to expected value: got " +
-			strconv.Itoa(codeRefused) + ", want 0",
-		rcode: codeRefused,
+			strconv.Itoa(dns.RcodeServerFailure) + ", want 0",
+		answ: []dns.RR{&dns.NS{
+			Hdr: dns.RR_Header{
+				Name:   dns.Fqdn(rAddr),
+				Rrtype: dns.TypeNS,
+				Class:  dns.ClassINET,
+				Ttl:    testTTL,
+			},
+			Ns: "test.example.",
+		}},
+		rcode: dns.RcodeServerFailure,
 	}, {
 		name:       "err_no_valid_resp",
 		addr:       testIPv4,
-		wantErrMsg: "ptr responses for " + testIPv4.String() + ": no value",
+		wantErrMsg: "ptr responses for " + testIPv4Str + ": no value",
+		answ:       nil,
 		rcode:      dns.RcodeSuccess,
 	}}
 
@@ -159,20 +176,21 @@ func TestDefaultRDNSResolver_LookupPTR_errors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			addr := runTestDNSServer(t, nil, tc.rcode)
+			addr := runTestDNSServer(t, tc.answ, tc.rcode)
 
 			r := newTestRDNSResolver(t, timeutil.SystemClock{}, addr)
 
 			ctx := testutil.ContextWithTimeout(t, testTimeout)
 			ctx = slogutil.ContextWithLogger(ctx, testLogger)
 
-			p, err := r.LookupPTR(ctx, tc.addr)
-			testutil.AssertErrorMsg(t, tc.wantErrMsg, err)
-			assert.Empty(t, p)
+			ptrs, lookupErr := r.LookupPTR(ctx, tc.addr)
+			testutil.AssertErrorMsg(t, tc.wantErrMsg, lookupErr)
+			assert.Empty(t, ptrs)
 
-			p, err = r.LookupPTR(ctx, tc.addr)
-			require.ErrorIs(t, err, errors.ErrNoValue)
-			assert.Empty(t, p)
+			ptrs, lookupErr = r.LookupPTR(ctx, tc.addr)
+			require.ErrorIs(t, lookupErr, errors.ErrNoValue)
+
+			assert.Empty(t, ptrs)
 		})
 	}
 }
@@ -226,14 +244,14 @@ func newTestRDNSResolver(
 ) (r *agdcnet.DefaultRDNSResolver) {
 	tb.Helper()
 
-	upstrm, err := upstream.NewUpstreamResolver("tcp://"+addr.String(), nil)
+	ups, err := upstream.NewUpstreamResolver("tcp://"+addr.String(), nil)
 	require.NoError(tb, err)
 
 	upstreamConf := &proxy.UpstreamConfig{
-		Upstreams: []upstream.Upstream{upstrm},
+		Upstreams: []upstream.Upstream{ups},
 	}
 
-	return agdcnet.NewDefaultRDNSResolver(&agdcnet.RDNSResolverConfig{
+	return agdcnet.NewDefaultRDNSResolver(&agdcnet.DefaultRDNSResolverConfig{
 		Clock:          clock,
 		UpstreamConfig: upstreamConf,
 	})
