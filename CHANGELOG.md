@@ -18,6 +18,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Security
 
+- Fixed potential panics and added a more robust defence against them.
+
+  This is [GHSA-8xv2-p3c9-j63f]. We thank @DicksonWu654 for reporting this security issue.
+
 - Go version has been updated to prevent the possibility of exploiting the Go vulnerabilities fixed in [1.27.4][go-1.27.4].
 
 [go-1.27.4]: https://groups.google.com/g/golang-announce/c/iY8TY0wWgbM
