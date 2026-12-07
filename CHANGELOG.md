@@ -7,24 +7,32 @@ The format is based on [*Keep a Changelog*](https://keepachangelog.com/en/1.0.0/
 ## [Unreleased]
 
 <!--
-## [v0.2.2] - 2026-10-22 (APPROX.)
+## [v0.2.3] - 2026-10-22 (APPROX.)
 
-See also the [v0.2.2 GitHub milestone][ms-v0.2.2].
+See also the [v0.2.3 GitHub milestone][ms-v0.2.3].
 
-[ms-v0.2.2]: https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/9?closed=1
+[ms-v0.2.3]: https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/10?closed=1
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+<!--
+NOTE: Add new changes ABOVE THIS COMMENT.
+-->
+
+## [v0.2.2] - 2026-12-07
+
+See also the [v0.2.2 GitHub milestone][ms-v0.2.2].
 
 ### Security
+
+- Fixed potential panics and added a more robust defence against them.
+
+  This is [GHSA-8xv2-p3c9-j63f]. We thank @DicksonWu654 for reporting this security issue.
 
 - Go version has been updated to prevent the possibility of exploiting the Go vulnerabilities fixed in [1.27.4][go-1.27.4].
 
 [go-1.27.4]: https://groups.google.com/g/golang-announce/c/iY8TY0wWgbM
-
-<!--
-NOTE: Add new changes ABOVE THIS COMMENT.
--->
+[ms-v0.2.2]: https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/9?closed=1
 
 ## [v0.2.1] - 2026-10-01
 
@@ -288,11 +296,12 @@ See also the [v0.0.2 GitHub milestone][ms-v0.0.2].
 - Everything!
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...HEAD
-[v0.2.2]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...v0.2.2
+[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.3...HEAD
+[v0.2.3]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...v0.2.3
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...HEAD
+[v0.2.2]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...v0.2.2
 [v0.2.1]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.0...v0.2.1
 [v0.2.0]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.1.1...v0.2.0
 [v0.1.1]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.1.0...v0.1.1

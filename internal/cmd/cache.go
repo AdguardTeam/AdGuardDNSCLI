@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"math"
-
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/dnssvc"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/validate"
@@ -26,8 +24,7 @@ type cacheConfig struct {
 func (c *cacheConfig) toInternal() (conf *dnssvc.CacheConfig) {
 	return &dnssvc.CacheConfig{
 		Enabled: c.Enabled,
-		// #nosec G115 -- The value is validated to not exceed [math.MaxInt].
-		Size: int(c.Size),
+		Size:    c.Size,
 	}
 }
 
@@ -46,9 +43,7 @@ func (c *cacheConfig) Validate() (err error) {
 	}
 
 	return errors.Join(
-		// TODO(e.burkov):  Remove [math.MaxInt] constraint when
-		// [datasize.ByteSize] is supported by proxy.
-		validate.InRange("size", c.Size, 1, math.MaxInt),
-		validate.InRange("client_size", c.ClientSize, 1, math.MaxInt),
+		validate.Positive("size", c.Size),
+		validate.Positive("client_size", c.ClientSize),
 	)
 }

@@ -3,8 +3,8 @@ module github.com/AdguardTeam/AdGuardDNSCLI
 go 1.27.4
 
 require (
-	github.com/AdguardTeam/dnsproxy v0.86.0
-	github.com/AdguardTeam/golibs v0.35.20
+	github.com/AdguardTeam/dnsproxy v0.87.0
+	github.com/AdguardTeam/golibs v0.35.22
 	github.com/c2h5oh/datasize v0.0.0-20231215233829-aa82cc1e6500
 	github.com/google/renameio/v2 v2.0.2
 	github.com/kardianos/service v1.3.0
