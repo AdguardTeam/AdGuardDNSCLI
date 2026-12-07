@@ -31,8 +31,9 @@ See also the [v0.2.2 GitHub milestone][ms-v0.2.2].
 
 - Go version has been updated to prevent the possibility of exploiting the Go vulnerabilities fixed in [1.27.4][go-1.27.4].
 
-[go-1.27.4]: https://groups.google.com/g/golang-announce/c/iY8TY0wWgbM
-[ms-v0.2.2]: https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/9?closed=1
+[GHSA-8xv2-p3c9-j63f]: https://github.com/AdguardTeam/golibs/security/advisories/GHSA-8xv2-p3c9-j63f
+[go-1.27.4]:           https://groups.google.com/g/golang-announce/c/iY8TY0wWgbM
+[ms-v0.2.2]:           https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/9?closed=1
 
 ## [v0.2.1] - 2026-10-01
 
