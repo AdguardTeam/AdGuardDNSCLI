@@ -239,6 +239,8 @@ func runTestDNSServer(tb testing.TB, answ []dns.RR, rcode int) (addr net.Addr) {
 
 // newTestRDNSResolver creates a new upstream and a new
 // *agdcnet.DefaultRDNSResolver for tests.
+//
+// TODO(f.setrakov): Use common pattern with config struct.
 func newTestRDNSResolver(
 	tb testing.TB,
 	clock timeutil.Clock,

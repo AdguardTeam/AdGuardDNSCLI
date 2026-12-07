@@ -90,7 +90,7 @@ func (r *DefaultRDNSResolver) LookupPTR(
 
 	ptrs, ok := v.([]*PTR)
 	if !ok {
-		panic(fmt.Sprintf("bad type for singleflight result: %T(%[1]v)", v))
+		panic(fmt.Errorf("bad type for singleflight result: %T(%[1]v)", v))
 	}
 
 	return ptrs, nil
@@ -191,19 +191,19 @@ func (r *DefaultRDNSResolver) sendDNSRequest(
 	l.DebugContext(ctx, "rdns response upstream", "upstream", ups.Address(), "rcode", resp.Rcode)
 
 	err = validate.Equal("response code", resp.Rcode, dns.RcodeSuccess)
-	if err != nil {
-		// TODO(f.setrakov): Consider improving negative caching behaviour.
-		r.cacheResponse(addr, calculateBadRCodeTTL(resp), nil)
-
-		rCodeStr := dns.RcodeToString[resp.Rcode]
-
-		l.ErrorContext(ctx, "bad resp rcode", slogutil.KeyError, err, "rcode", rCodeStr)
-
-		// Don't wrap the error, because it is informative enough as is.
-		return nil, err
+	if err == nil {
+		return resp, nil
 	}
 
-	return resp, nil
+	// TODO(f.setrakov): Consider improving negative caching behavior.
+	r.cacheResponse(addr, calculateBadRCodeTTL(resp), nil)
+
+	rCodeStr := dns.RcodeToString[resp.Rcode]
+
+	l.ErrorContext(ctx, "bad resp rcode", slogutil.KeyError, err, "rcode", rCodeStr)
+
+	// Don't wrap the error, because it is informative enough as is.
+	return nil, err
 }
 
 // calculateBadRCodeTTL returns the cache TTL for unsuccessful responses.  Zero
@@ -304,7 +304,7 @@ func (r *DefaultRDNSResolver) ptrFromResponse(
 	return nil, fmt.Errorf("ptr responses for %s: %w", addr, errors.ErrNoValue)
 }
 
-// cachedPTR is a cached answer.  Zero ptr represents a negative response.
+// cachedPTR is the cached answer.  In case of negative caching, ptrs is nil.
 type cachedPTR struct {
 	until time.Time
 	ptrs  []*PTR
@@ -331,7 +331,12 @@ func (r *DefaultRDNSResolver) cacheResponse(
 		return
 	}
 
-	r.cache.Set(addr.String(), cachedPTR{until: r.clock.Now().Add(ttl), ptrs: ptrs}, ttl)
+	entry := cachedPTR{
+		until: r.clock.Now().Add(ttl),
+		ptrs:  ptrs,
+	}
+
+	r.cache.Set(addr.String(), entry, ttl)
 }
 
 // normalizeTTLs sets all the time-to-live values in orig to the minimum value.
@@ -342,6 +347,7 @@ func normalizeTTLs(orig []*PTR) (ptrs []*PTR) {
 	case 1:
 		return orig
 	default:
+		// Go on.
 	}
 
 	ptrs = orig
