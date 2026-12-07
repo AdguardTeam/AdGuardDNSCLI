@@ -7,14 +7,21 @@ The format is based on [*Keep a Changelog*](https://keepachangelog.com/en/1.0.0/
 ## [Unreleased]
 
 <!--
-## [v0.2.2] - 2026-10-22 (APPROX.)
+## [v0.2.3] - 2026-10-22 (APPROX.)
 
-See also the [v0.2.2 GitHub milestone][ms-v0.2.2].
+See also the [v0.2.3 GitHub milestone][ms-v0.2.3].
 
-[ms-v0.2.2]: https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/9?closed=1
+[ms-v0.2.3]: https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/10?closed=1
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+<!--
+NOTE: Add new changes ABOVE THIS COMMENT.
+-->
+
+## [v0.2.2] - 2026-12-07
+
+See also the [v0.2.2 GitHub milestone][ms-v0.2.2].
 
 ### Security
 
@@ -24,58 +31,9 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Go version has been updated to prevent the possibility of exploiting the Go vulnerabilities fixed in [1.27.4][go-1.27.4].
 
-[go-1.27.4]: https://groups.google.com/g/golang-announce/c/iY8TY0wWgbM
-
-### Added
-
-- The client storage now supports identification of clients by their MAC addresses in addition to their IP prefixes.  This is a preparatory change for the ARP-based client discovery.
-
-- The new `discovered_mac` field of the `dns.upstream.groups.*.match` entries allows choosing an upstream group by the client's MAC address.  A match entry must not contain both `client` and `discovered_mac`.
-
-#### Configuration changes
-
-In this release, the schema version has changed from 4 to 5.
-
-- The new object `client_discovery` has been added.  It contains the `arp` object with the following settings:
-
-    - `enabled` — whether the ARP-based client discovery is enabled.  The default value is `false`.
-
-    - `refresh_interval` — the interval at which the ARP table is refreshed to detect new clients.  The default value is `1m`.
-
-  ```yaml
-    # Before:
-    # …
-    schema_version: 4
-
-    # After:
-    client_discovery:
-      arp:
-        enabled: false
-        refresh_interval: 1m
-    # …
-    schema_version: 5
-    ```
-
-- The new field `discovered_mac` has been added to each of `dns.upstream.groups.*.match` objects.  It specifies the MAC address of the client to match.
-
-    ```yaml
-    dns:
-      upstream:
-        groups:
-          'office':
-            match:
-            - discovered_mac: '00:11:22:33:44:55'
-    ```
-
-### Known issues
-
-- The ARP-based client discovery is not implemented yet.  Do not set `client_discovery.arp.enabled` to `true`, because the server will fail to start with the `creating mac source: unsupported operation` error.
-
-- The `discovered_mac` match field cannot be used yet, since it requires the ARP-based client discovery to be enabled.  Setting `discovered_mac` while `client_discovery.arp.enabled` is `false` leads to a configuration validation error.
-
-<!--
-NOTE: Add new changes ABOVE THIS COMMENT.
--->
+[GHSA-8xv2-p3c9-j63f]: https://github.com/AdguardTeam/golibs/security/advisories/GHSA-8xv2-p3c9-j63f
+[go-1.27.4]:           https://groups.google.com/g/golang-announce/c/iY8TY0wWgbM
+[ms-v0.2.2]:           https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/9?closed=1
 
 ## [v0.2.1] - 2026-10-01
 
@@ -97,9 +55,9 @@ See also the [v0.2.1 GitHub milestone][ms-v0.2.1].
 
     ```yaml
     debug:
-      pprof:
-        enabled: true
-        port: 6060
+        pprof:
+            enabled: true
+            port: 6060
     ```
 
 [go-1.27.1]:       https://groups.google.com/g/golang-announce/c/QiTRm-HGGtI
@@ -129,26 +87,27 @@ In this release, the schema version has changed from 3 to 4.
     ```yaml
     # Before:
     dns:
-      upstream:
-        groups:
-          'default':
+        upstream:
+            groups:
+                'default':
+                    # …
+                # …
             # …
         # …
-      # …
     # …
     schema_version: 3
 
     # After:
     dns:
-      upstream:
-        groups:
-          'default':
+        upstream:
+            groups:
+                'default':
+                    # …
+                    autodevice:
+                        enabled: false
+                # …
             # …
-            autodevice:
-              enabled: false
-          # …
         # …
-      # …
     # …
     schema_version: 4
     ```
@@ -228,19 +187,19 @@ In this release, the schema version has changed from 2 to 3.
     ```yaml
     # BEFORE:
     dns:
-      server:
+        server:
+            # …
         # …
-      # …
     # …
     schema_version: 2
 
     # AFTER:
     dns:
-      server:
-        pending_requests:
-          enabled: true
+        server:
+            pending_requests:
+                enabled: true
+            # …
         # …
-      # …
     # …
     schema_version: 3
     ```
@@ -270,21 +229,21 @@ In this release, the schema version has changed from 1 to 2.
     ```yaml
     # BEFORE:
     dns:
-      server:
+        server:
+            # …
         # …
-      # …
     # …
     schema_version: 1
 
     # AFTER:
     dns:
-      server:
-        bind_retry:
-          enabled: true
-          interval: 1s
-          count: 4
+        server:
+            bind_retry:
+                enabled: true
+                interval: 1s
+                count: 4
+            # …
         # …
-      # …
     # …
     schema_version: 2
     ```
@@ -338,11 +297,12 @@ See also the [v0.0.2 GitHub milestone][ms-v0.0.2].
 - Everything!
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...HEAD
-[v0.2.2]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...v0.2.2
+[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.3...HEAD
+[v0.2.3]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...v0.2.3
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...HEAD
+[v0.2.2]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...v0.2.2
 [v0.2.1]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.0...v0.2.1
 [v0.2.0]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.1.1...v0.2.0
 [v0.1.1]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.1.0...v0.1.1
