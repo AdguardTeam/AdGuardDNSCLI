@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdcnet"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/client"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -33,9 +34,18 @@ type staticUpstreams map[string]*proxy.UpstreamConfig
 // values must be valid.
 type staticUpstreamConfigs map[netip.Prefix]staticUpstreams
 
+// macStaticUpstreamConfigs is a set of client-specific upstream configurations
+// mapped to MAC addresses.  Its keys, if not empty, should be valid MACs, and
+// its values must be valid.
+type macStaticUpstreamConfigs map[agdcnet.MAC]staticUpstreams
+
 // staticClients is a set of static clients mapped to their subnets.  Its keys,
 // if not empty, must be valid prefixes, and its values must be valid.
 type staticClients map[netip.Prefix]client.StaticClientConfig
+
+// macStaticClients is a set of static clients mapped to their MAC addresses.
+// Its keys, if not empty, must be valid MACs, and its values must be valid.
+type macStaticClients map[agdcnet.MAC]client.StaticClientConfig
 
 // autodeviceClients is a set of autodevice clients mapped to their subnets.
 // Its keys, if not empty, must be valid prefixes, and its values must be valid.
@@ -48,8 +58,11 @@ func newClientStorage(
 	staticUps staticUpstreamConfigs,
 	autodeviceUps autodeviceClients,
 	cacheConf *cacheConfig,
+	macStaticUps macStaticUpstreamConfigs,
+	macSrc client.MACSource,
 ) (s client.Storage) {
 	staticCli := staticUps.newStaticClients(cacheConf)
+	macStaticCli := macStaticUps.newMacStaticClients(cacheConf)
 
 	var humanIDSrc client.HumanIDSource = client.EmptyHumanIDSource{}
 	if len(autodeviceUps) > 0 {
@@ -60,6 +73,8 @@ func newClientStorage(
 		Logger:              baseLogger.With(slogutil.KeyPrefix, "client_storage"),
 		Clock:               timeutil.SystemClock{},
 		Static:              staticCli,
+		DiscoveredMAC:       macStaticCli,
+		MACSource:           macSrc,
 		HumanIDSource:       humanIDSrc,
 		Autodevice:          autodeviceUps,
 		UpstreamConstructor: client.DefaultUpstreamConstructor{},
@@ -128,6 +143,45 @@ func (cs staticClients) addStaticClient(
 	if !ok {
 		cliConf = client.StaticClientConfig{}
 		cs[pref] = cliConf
+	}
+
+	cliConf[domain] = client.NewStaticClient(upsConf)
+}
+
+// newMacStaticClients creates a set of static clients based on upsConfs keyed
+// by MAC addresses.  c must not be nil.
+func (u macStaticUpstreamConfigs) newMacStaticClients(
+	c *cacheConfig,
+) (clients macStaticClients) {
+	clients = make(macStaticClients, len(u))
+
+	for _, mac := range slices.SortedFunc(maps.Keys(u), agdcnet.MAC.Compare) {
+		for _, domain := range slices.Sorted(maps.Keys(u[mac])) {
+			clients.addMACStaticClient(mac, domain, u[mac][domain], c)
+		}
+	}
+
+	return clients
+}
+
+// addMACStaticClient adds a static client for the given MAC address and domain
+// to cs.  conf and c must not be nil.  mac must be a valid MAC address, and
+// domain must be a valid non-FQDN.
+//
+// TODO(m.kazantsev):  DRY with [staticClients.addStaticClient].
+func (cs macStaticClients) addMACStaticClient(
+	mac agdcnet.MAC,
+	domain string,
+	conf *proxy.UpstreamConfig,
+	c *cacheConfig,
+) {
+	// #nosec G115 -- The value is validated to not exceed [math.MaxInt].
+	upsConf := proxy.NewCustomUpstreamConfig(conf, c.Enabled, int(c.ClientSize), false)
+
+	cliConf, ok := cs[mac]
+	if !ok {
+		cliConf = client.StaticClientConfig{}
+		cs[mac] = cliConf
 	}
 
 	cliConf[domain] = client.NewStaticClient(upsConf)

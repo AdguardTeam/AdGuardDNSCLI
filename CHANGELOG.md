@@ -22,6 +22,53 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 [go-1.27.4]: https://groups.google.com/g/golang-announce/c/iY8TY0wWgbM
 
+### Added
+
+- The client storage now supports identification of clients by their MAC addresses in addition to their IP prefixes.  This is a preparatory change for the ARP-based client discovery.
+
+- The new `discovered_mac` field of the `dns.upstream.groups.*.match` entries allows choosing an upstream group by the client's MAC address.  A match entry must not contain both `client` and `discovered_mac`.
+
+#### Configuration changes
+
+In this release, the schema version has changed from 4 to 5.
+
+- The new object `client_discovery` has been added.  It contains the `arp` object with the following settings:
+
+    - `enabled` — whether the ARP-based client discovery is enabled.  The default value is `false`.
+
+    - `refresh_interval` — the interval at which the ARP table is refreshed to detect new clients.  The default value is `1m`.
+
+  ```yaml
+    # Before:
+    # …
+    schema_version: 4
+
+    # After:
+    client_discovery:
+      arp:
+        enabled: false
+        refresh_interval: 1m
+    # …
+    schema_version: 5
+    ```
+
+- The new field `discovered_mac` has been added to each of `dns.upstream.groups.*.match` objects.  It specifies the MAC address of the client to match.
+
+    ```yaml
+    dns:
+      upstream:
+        groups:
+          'office':
+            match:
+            - discovered_mac: '00:11:22:33:44:55'
+    ```
+
+### Known issues
+
+- The ARP-based client discovery is not implemented yet.  Do not set `client_discovery.arp.enabled` to `true`, because the server will fail to start with the `creating mac source: unsupported operation` error.
+
+- The `discovered_mac` match field cannot be used yet, since it requires the ARP-based client discovery to be enabled.  Setting `discovered_mac` while `client_discovery.arp.enabled` is `false` leads to a configuration validation error.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
@@ -46,9 +93,9 @@ See also the [v0.2.1 GitHub milestone][ms-v0.2.1].
 
     ```yaml
     debug:
-        pprof:
-            enabled: true
-            port: 6060
+      pprof:
+        enabled: true
+        port: 6060
     ```
 
 [go-1.27.1]:       https://groups.google.com/g/golang-announce/c/QiTRm-HGGtI
@@ -78,27 +125,26 @@ In this release, the schema version has changed from 3 to 4.
     ```yaml
     # Before:
     dns:
-        upstream:
-            groups:
-                'default':
-                    # …
-                # …
+      upstream:
+        groups:
+          'default':
             # …
         # …
+      # …
     # …
     schema_version: 3
 
     # After:
     dns:
-        upstream:
-            groups:
-                'default':
-                    # …
-                    autodevice:
-                        enabled: false
-                # …
+      upstream:
+        groups:
+          'default':
             # …
+            autodevice:
+              enabled: false
+          # …
         # …
+      # …
     # …
     schema_version: 4
     ```
@@ -178,19 +224,19 @@ In this release, the schema version has changed from 2 to 3.
     ```yaml
     # BEFORE:
     dns:
-        server:
-            # …
+      server:
         # …
+      # …
     # …
     schema_version: 2
 
     # AFTER:
     dns:
-        server:
-            pending_requests:
-                enabled: true
-            # …
+      server:
+        pending_requests:
+          enabled: true
         # …
+      # …
     # …
     schema_version: 3
     ```
@@ -220,21 +266,21 @@ In this release, the schema version has changed from 1 to 2.
     ```yaml
     # BEFORE:
     dns:
-        server:
-            # …
+      server:
         # …
+      # …
     # …
     schema_version: 1
 
     # AFTER:
     dns:
-        server:
-            bind_retry:
-                enabled: true
-                interval: 1s
-                count: 4
-            # …
+      server:
+        bind_retry:
+          enabled: true
+          interval: 1s
+          count: 4
         # …
+      # …
     # …
     schema_version: 2
     ```

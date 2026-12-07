@@ -1,6 +1,7 @@
 package agdcnet
 
 import (
+	"bytes"
 	"encoding"
 	"fmt"
 	"net"
@@ -146,4 +147,9 @@ func NewMACFromHardwareAddr(hwAddr net.HardwareAddr) (m MAC, err error) {
 	copy(m.address[1:], hwAddr)
 
 	return m, nil
+}
+
+// Compare returns the result of comparison of m and other.
+func (m MAC) Compare(other MAC) (res int) {
+	return bytes.Compare(m.address[:], other.address[:])
 }

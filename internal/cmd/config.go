@@ -4,9 +4,13 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
+	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdc"
+	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdcnet"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdcos"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/configmigrate"
 	"github.com/AdguardTeam/golibs/container"
@@ -21,6 +25,9 @@ import (
 //
 // TODO(e.burkov):  Test it out.
 type configuration struct {
+	// ClientDiscovery configures client discovery mechanisms.
+	ClientDiscovery *clientDiscoveryConfig `yaml:"client_discovery"`
+
 	// DNS configures processing of DNS requests.
 	DNS *dnsConfig `yaml:"dns"`
 
@@ -176,6 +183,9 @@ func (c *configuration) Validate() (err error) {
 	}
 
 	validators := container.KeyValues[string, validate.Interface]{{
+		Key:   "client_discovery",
+		Value: c.ClientDiscovery,
+	}, {
 		Key:   "dns",
 		Value: c.DNS,
 	}, {
@@ -191,5 +201,62 @@ func (c *configuration) Validate() (err error) {
 		errs = validate.Append(errs, v.Key, v.Value)
 	}
 
+	if c.isARPEnabled() {
+		return errors.Join(errs...)
+	}
+
+	if c.DNS == nil || c.DNS.Upstream == nil {
+		return errors.Join(errs...)
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(c.DNS.Upstream.Groups)) {
+		gr := c.DNS.Upstream.Groups[name]
+		errs = validateUpstreamGroup(errs, name, gr)
+	}
+
 	return errors.Join(errs...)
+}
+
+// validateUpstreamGroup validates a single upstream group configuration and
+// appends any errors to the provided slice.  It returns the updated slice of
+// errors.
+func validateUpstreamGroup(
+	errs []error,
+	name agdc.UpstreamGroupName,
+	gr *upstreamGroupConfig,
+) (res []error) {
+	res = errs
+
+	if gr == nil {
+		return res
+	}
+
+	var err error
+	for i, m := range gr.Match {
+		if m == nil {
+			continue
+		}
+
+		if m.DiscoveredMAC != (agdcnet.MAC{}) {
+			err = fmt.Errorf(
+				"dns: upstream: groups: %q at index %d: discovered mac requires enabled arp",
+				name,
+				i,
+			)
+
+			res = append(res, err)
+		}
+	}
+
+	return res
+}
+
+// isARPEnabled checks whether the ARP-based client discovery is enabled in the
+// configuration.  c must not be nil.
+func (c *configuration) isARPEnabled() (ok bool) {
+	if c.ClientDiscovery == nil || c.ClientDiscovery.ARP == nil {
+		return false
+	}
+
+	return c.ClientDiscovery.ARP.Enabled
 }
