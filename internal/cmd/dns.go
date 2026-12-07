@@ -125,15 +125,16 @@ func (c *ipPortConfig) Validate() (err error) {
 	return validate.NotEmpty("address", c.Address)
 }
 
-// initDNSService creates and starts the DNS service.  c, baseLogger, and
-// svcHdlr must not be nil.
+// initDNSService creates and starts the DNS service.  c, baseLogger, svcHdlr,
+// and macSrc must not be nil.
 func initDNSService(
 	ctx context.Context,
 	c *dnsConfig,
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
+	macSrc client.MACSource,
 ) (err error) {
-	dnsConf, err := newDNSServiceConfig(ctx, c, baseLogger, svcHdlr)
+	dnsConf, err := newDNSServiceConfig(ctx, c, baseLogger, svcHdlr, macSrc)
 	if err != nil {
 		// Don't wrap the error, because it is informative enough as is.
 		return err
@@ -155,12 +156,13 @@ func initDNSService(
 }
 
 // newDNSServiceConfig builds a new DNS configuration.  c must be valid,
-// baseLogger and svcHdlr must not be nil.
+// baseLogger, svcHdlr, and macSrc must not be nil.
 func newDNSServiceConfig(
 	ctx context.Context,
 	c *dnsConfig,
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
+	macSrc client.MACSource,
 ) (conf *dnssvc.Config, err error) {
 	boot, closers, err := newResolvers(c.Bootstrap, baseLogger)
 	if err != nil {
@@ -174,6 +176,7 @@ func newDNSServiceConfig(
 		privateUps    = &proxy.UpstreamConfig{}
 		staticUps     = staticUpstreamConfigs{}
 		autodeviceUps = autodeviceClients{}
+		macStaticUps  = macStaticUpstreamConfigs{}
 	)
 
 	err = newUpstreams(
@@ -184,12 +187,21 @@ func newDNSServiceConfig(
 		privateUps,
 		staticUps,
 		autodeviceUps,
+		macStaticUps,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("classifying upstreams: %w", err)
 	}
 
-	cs := newClientStorage(baseLogger, privateUps, staticUps, autodeviceUps, c.Cache)
+	cs := newClientStorage(
+		baseLogger,
+		privateUps,
+		staticUps,
+		autodeviceUps,
+		c.Cache,
+		macStaticUps,
+		macSrc,
+	)
 
 	err = cs.Start(ctx)
 	if err != nil {
