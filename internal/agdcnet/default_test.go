@@ -185,18 +185,20 @@ func TestDefaultRDNSResolver_LookupPTR_errors(t *testing.T) {
 
 			ptrs, lookupErr := r.LookupPTR(ctx, tc.addr)
 			testutil.AssertErrorMsg(t, tc.wantErrMsg, lookupErr)
-			assert.Empty(t, ptrs)
+			assert.Nil(t, ptrs)
 
 			ptrs, lookupErr = r.LookupPTR(ctx, tc.addr)
 			require.ErrorIs(t, lookupErr, errors.ErrNoValue)
 
-			assert.Empty(t, ptrs)
+			assert.Nil(t, ptrs)
 		})
 	}
 }
 
 // runTestDNSServer is a helper that runs a DNS server that serves requests with
 // given data using the TCP protocol.
+//
+// TODO(f.setrakov): Consider moving to agdtest.
 func runTestDNSServer(tb testing.TB, answ []dns.RR, rcode int) (addr net.Addr) {
 	tb.Helper()
 
@@ -235,8 +237,8 @@ func runTestDNSServer(tb testing.TB, answ []dns.RR, rcode int) (addr net.Addr) {
 	return addr
 }
 
-// newTestRDNSResolver creates a new upstream and a new *agdcnet.RDNSResolver for
-// tests.
+// newTestRDNSResolver creates a new upstream and a new
+// *agdcnet.DefaultRDNSResolver for tests.
 func newTestRDNSResolver(
 	tb testing.TB,
 	clock timeutil.Clock,

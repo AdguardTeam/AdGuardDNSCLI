@@ -336,8 +336,12 @@ func (r *DefaultRDNSResolver) cacheResponse(
 
 // normalizeTTLs sets all the time-to-live values in orig to the minimum value.
 func normalizeTTLs(orig []*PTR) (ptrs []*PTR) {
-	if len(orig) == 0 {
+	switch len(orig) {
+	case 0:
 		return nil
+	case 1:
+		return orig
+	default:
 	}
 
 	ptrs = orig

@@ -8,8 +8,7 @@ import (
 
 // PTR is a reverse DNS lookup result.
 type PTR struct {
-	// Hostname is the FQDN part of the PTR record.  Empty hostname indicates
-	// whole PTR as empty.  If not empty, it must be a valid FQDN.
+	// Hostname is the FQDN part of the PTR record.  It must be a valid FQDN.
 	//
 	// TODO(f.setrakov): Validate.
 	Hostname string
