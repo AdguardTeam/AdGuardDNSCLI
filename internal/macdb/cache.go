@@ -41,9 +41,9 @@ type CacheConfig struct {
 //
 // TODO(m.kazantsev):  Use.
 type Cache struct {
-	arp           arp.Interface
-	logger        *slog.Logger
-	refreshWorker *service.RefreshWorker
+	arp       arp.Interface
+	logger    *slog.Logger
+	refresher *service.RefreshWorker
 
 	// mu protects table.
 	mu    *sync.RWMutex
@@ -67,7 +67,7 @@ func NewCache(conf *CacheConfig) (c *Cache) {
 		Refresher:          c,
 	})
 
-	c.refreshWorker = rw
+	c.refresher = rw
 
 	return c
 }
@@ -75,19 +75,24 @@ func NewCache(conf *CacheConfig) (c *Cache) {
 // type check
 var _ service.Interface = (*Cache)(nil)
 
-// Start implements the [service.Interface] for *Cache. It initializes the cache
-// by fetching the current ARP table and populating the internal cache with the
-// MAC addresses corresponding to the IP addresses found in the ARP table.  err
-// is always nil.
+// Start implements the [service.Interface] interface for *Cache. It initializes
+// the cache by fetching the current ARP table and populating the internal cache
+// with the MAC addresses corresponding to the IP addresses found in the ARP
+// table.
 func (c *Cache) Start(ctx context.Context) (err error) {
-	_ = c.Refresh(ctx)
-	_ = c.refreshWorker.Start(ctx)
+	err = c.Refresh(ctx)
+	if err != nil {
+		// Do not wrap the error, because is is informative enough as is.
+		return err
+	}
+
+	_ = c.refresher.Start(ctx)
 
 	return nil
 }
 
 // updateTable updates the internal cache with the MAC addresses from the given
-// ARP table.
+// ARP table.  If table is nil, the internal cache is cleared.
 func (c *Cache) updateTable(ctx context.Context, table *arp.Table) {
 	if table == nil {
 		c.mu.Lock()
@@ -121,9 +126,9 @@ func (c *Cache) updateTable(ctx context.Context, table *arp.Table) {
 	c.table = newTable
 }
 
-// Shutdown implements the [service.Interface] for *Cache.
+// Shutdown implements the [service.Interface] interface for *Cache.
 func (c *Cache) Shutdown(ctx context.Context) (err error) {
-	err = c.refreshWorker.Shutdown(ctx)
+	err = c.refresher.Shutdown(ctx)
 	if err != nil {
 		c.logger.ErrorContext(ctx, "failed to shutdown refresh worker", slogutil.KeyError, err)
 
@@ -139,7 +144,10 @@ var _ service.Refresher = (*Cache)(nil)
 // Refresh implements the [service.Refresher] interface for *Cache.
 func (c *Cache) Refresh(ctx context.Context) (err error) {
 	table, err := c.arp.Table(ctx)
-	if err != nil {
+	// According to the documentation, some implementations of the
+	// [arp.Interface] may return a non-nil error together with a valid ARP
+	// table.
+	if err != nil && table == nil {
 		c.logger.InfoContext(ctx, "failed to get arp table", slogutil.KeyError, err)
 
 		return err
@@ -154,7 +162,7 @@ func (c *Cache) Refresh(ctx context.Context) (err error) {
 var _ client.MACSource = (*Cache)(nil)
 
 // MAC implements the [client.MACSource] interface for *Cache.
-func (c *Cache) MAC(ctx context.Context, addr netip.Addr) (m agdcnet.MAC) {
+func (c *Cache) MAC(_ context.Context, addr netip.Addr) (m agdcnet.MAC) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 

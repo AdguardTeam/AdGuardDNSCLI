@@ -112,7 +112,7 @@ type DefaultStorage struct {
 
 	// macStatic stores static clients indexed by their MAC addresses.  It is
 	// used to quickly find clients based on their MAC addresses.  Values must
-	// be sorted according to the [storedClient.compare]
+	// be sorted according to the [storedClient.compare].
 	macStatic map[agdcnet.MAC][]*storedClient
 
 	gcDone     chan unit
@@ -327,7 +327,7 @@ type searchRequest struct {
 	domain string
 }
 
-// findMacClient finds a static MAC client for addr and domain.  c is nil if no
+// findMacStatic finds a static MAC client for addr and domain.  c is nil if no
 // static MAC client exist for addr and domain.
 func (d *DefaultStorage) findMacStatic(
 	ctx context.Context,
@@ -654,7 +654,6 @@ type storedClient struct {
 	// prefix is the IP prefix used to match clients by address. A zero
 	// [netip.Prefix] imposes no address restriction. It is always zero for
 	// clients stored in [DefaultStorage.macStatic], which are matched by MAC
-	// address. If client is [*autodeviceClient], prefix must be a single IP
 	// address.  All non-zero prefixes must be valid.
 	prefix netip.Prefix
 
