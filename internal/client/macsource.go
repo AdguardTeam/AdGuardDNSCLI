@@ -17,7 +17,7 @@ type MACSource interface {
 	MAC(ctx context.Context, addr netip.Addr) (mac agdcnet.MAC)
 }
 
-// EmptyMACSource is an empty [MACSource].
+// EmptyMACSource is an implementation of [MACSource] that does nothing.
 type EmptyMACSource struct{}
 
 // type check

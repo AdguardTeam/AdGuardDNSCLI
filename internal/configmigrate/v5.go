@@ -3,8 +3,10 @@ package configmigrate
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/golibs/timeutil"
 )
 
 // migrateTo5 migrates the configuration from version 4 to version 5.  It adds
@@ -35,7 +37,7 @@ func (m *Migrator) migrateTo5(ctx context.Context, conf yObj) (err error) {
 	conf[key] = yObj{
 		"arp": yObj{
 			"enabled":          false,
-			"refresh_interval": "1m",
+			"refresh_interval": timeutil.Duration(time.Minute),
 		},
 	}
 
