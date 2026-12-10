@@ -1,6 +1,7 @@
 package macdb_test
 
 import (
+	"cmp"
 	"net"
 	"net/netip"
 	"testing"
@@ -12,76 +13,35 @@ import (
 	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/netutil/arp"
 	"github.com/AdguardTeam/golibs/testutil"
-	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/stretchr/testify/require"
 )
 
 // Test variables for the MAC cache tests.
 var (
-	testLogger = slogutil.NewDiscardLogger()
-	testClock  = timeutil.SystemClock{}
-	testAddr   = netutil.IPv4Localhost()
-	testHw     = net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x05}
+	testLogger       = slogutil.NewDiscardLogger()
+	testAddr         = netutil.IPv4Localhost()
+	testHardwareAddr = net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x05}
 )
 
-// Test constants for the MAC cache tests.
-const (
-	testTimeout    = 1 * time.Second
-	testRefreshIvl = 1 * time.Minute
-)
-
-func TestCache_Start(t *testing.T) {
-	t.Parallel()
-
-	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testHw)
-	require.NoError(t, err)
-
-	static := arp.NewStatic(&arp.StaticConfig{
-		Neighbors: []*arp.Neighbor{{
-			IP:  testAddr,
-			MAC: testHw,
-		}},
-	})
-
-	c := macdb.NewCache(&macdb.CacheConfig{
-		ARP:        static,
-		Clock:      testClock,
-		Logger:     testLogger,
-		RefreshIvl: testRefreshIvl,
-	})
-
-	ctx := testutil.ContextWithTimeout(t, testTimeout)
-	err = c.Start(ctx)
-	require.NoError(t, err)
-	testutil.CleanupAndRequireSuccess(t, func() (err error) {
-		return c.Shutdown(ctx)
-	})
-
-	mac := c.MAC(ctx, testAddr)
-	require.Equal(t, wantMAC, mac)
-}
+// testTimeout is the common timeout for tests and contexts.
+const testTimeout = 1 * time.Second
 
 func TestCache_Refresh(t *testing.T) {
 	t.Parallel()
 
-	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testHw)
+	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testHardwareAddr)
 	require.NoError(t, err)
 
 	neighbor := &arp.Neighbor{
 		IP:  testAddr,
-		MAC: testHw,
+		MAC: testHardwareAddr,
 	}
 
 	static := arp.NewStatic(&arp.StaticConfig{
 		Neighbors: []*arp.Neighbor{neighbor},
 	})
 
-	c := macdb.NewCache(&macdb.CacheConfig{
-		ARP:        static,
-		Clock:      testClock,
-		Logger:     testLogger,
-		RefreshIvl: testRefreshIvl,
-	})
+	c := newTestMacDB(t, &macdb.CacheConfig{ARP: static})
 
 	ctx := testutil.ContextWithTimeout(t, testTimeout)
 	err = c.Refresh(ctx)
@@ -105,29 +65,21 @@ func TestCache_Refresh(t *testing.T) {
 func TestCache_MAC(t *testing.T) {
 	t.Parallel()
 
-	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testHw)
+	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testHardwareAddr)
 	require.NoError(t, err)
 
 	static := arp.NewStatic(&arp.StaticConfig{
 		Neighbors: []*arp.Neighbor{{
 			IP:  testAddr,
-			MAC: testHw,
+			MAC: testHardwareAddr,
 		}},
 	})
 
-	c := macdb.NewCache(&macdb.CacheConfig{
-		ARP:        static,
-		Clock:      testClock,
-		Logger:     testLogger,
-		RefreshIvl: testRefreshIvl,
-	})
+	c := newTestMacDB(t, &macdb.CacheConfig{ARP: static})
 
 	ctx := testutil.ContextWithTimeout(t, testTimeout)
 	err = c.Refresh(ctx)
 	require.NoError(t, err)
-	testutil.CleanupAndRequireSuccess(t, func() (err error) {
-		return c.Shutdown(ctx)
-	})
 
 	testCases := []struct {
 		addr netip.Addr
@@ -151,4 +103,16 @@ func TestCache_MAC(t *testing.T) {
 			require.Equal(t, tc.want, mac)
 		})
 	}
+}
+
+// newTestMacDB creates a new MAC cache for testing.  If conf or any of its
+// fields are nil, default values are used.
+func newTestMacDB(tb testing.TB, conf *macdb.CacheConfig) (c *macdb.Cache) {
+	tb.Helper()
+
+	conf = cmp.Or(conf, &macdb.CacheConfig{})
+	conf.ARP = cmp.Or[arp.Interface](conf.ARP, arp.NewStatic(&arp.StaticConfig{}))
+	conf.Logger = cmp.Or(conf.Logger, testLogger)
+
+	return macdb.NewCache(conf)
 }
