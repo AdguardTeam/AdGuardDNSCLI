@@ -101,9 +101,14 @@ func newHumanIDSource(private *proxy.UpstreamConfig) (hs client.HumanIDSource) {
 		return defaultSrc
 	}
 
-	rdnsSrc := client.NewRDNSIDSource(&client.RDNSIDSourceConfig{
+	rdnsResolver := agdcnet.NewDefaultRDNSResolver(&agdcnet.DefaultRDNSResolverConfig{
 		Clock:          timeutil.SystemClock{},
 		UpstreamConfig: private,
+	})
+
+	rdnsSrc := client.NewRDNSIDSource(&client.RDNSIDSourceConfig{
+		RDNSResolver: rdnsResolver,
+		Clock:        timeutil.SystemClock{},
 	})
 
 	return client.ConsequentHumanIDSource{

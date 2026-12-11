@@ -33,6 +33,7 @@
 
           # NOTE: Only run those checks that only need Go and Go tools.
           make \
+              IGNORE_NON_REPRODUCIBLE=1 \
               VERBOSE=1 \
               go-deps \
               go-os-check \
