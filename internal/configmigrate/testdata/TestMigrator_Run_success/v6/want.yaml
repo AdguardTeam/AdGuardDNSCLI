@@ -1,0 +1,7 @@
+client_discovery:
+  arp:
+    enabled: false
+    refresh_interval: 1m
+  rdns:
+    enabled: false
+schema_version: 6

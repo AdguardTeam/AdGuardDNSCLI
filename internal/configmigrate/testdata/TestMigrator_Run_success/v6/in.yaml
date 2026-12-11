@@ -1,0 +1,5 @@
+client_discovery:
+  arp:
+    enabled: false
+    refresh_interval: 1m
+schema_version: 5

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdcnet"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/client"
 	"github.com/AdguardTeam/dnsproxy/dnsproxytest"
 	"github.com/AdguardTeam/dnsproxy/proxy"
@@ -190,6 +191,108 @@ func TestDefaultStorage_Get_static(t *testing.T) {
 			t.Parallel()
 
 			runSearchesTests(t, cs, tc.searches)
+		})
+	}
+}
+
+func TestDefaultStorage_Get_discoveredHostname(t *testing.T) {
+	t.Parallel()
+
+	const hostname = "test.example"
+
+	addr := netip.MustParseAddr("192.0.2.1")
+	matchingPTR := &agdcnet.PTR{Hostname: "TEST.Example."}
+	otherPTR := &agdcnet.PTR{Hostname: "sub.test.example."}
+
+	hostnameUps := newTestStaticClientConf(t, "192.0.2.53")
+	ipUps := newTestStaticClientConf(t, "192.0.2.54")
+
+	discoveredHostnames := map[string]client.StaticClientConfig{
+		hostname: {
+			testDomainCommon: client.NewStaticClient(hostnameUps),
+		},
+	}
+
+	pref := netip.PrefixFrom(addr, 31)
+	staticConf := map[netip.Prefix]client.StaticClientConfig{
+		pref: {
+			testDomainCommon: client.NewStaticClient(ipUps),
+		},
+	}
+
+	testCases := []struct {
+		wantUps    *proxy.CustomUpstreamConfig
+		name       string
+		staticConf map[netip.Prefix]client.StaticClientConfig
+		ptrs       []*agdcnet.PTR
+		wantFound  bool
+	}{{
+		wantUps:    hostnameUps,
+		name:       "first_matches",
+		staticConf: nil,
+		ptrs:       []*agdcnet.PTR{matchingPTR},
+		wantFound:  true,
+	}, {
+		wantUps:    hostnameUps,
+		name:       "last_matches",
+		staticConf: nil,
+		ptrs:       []*agdcnet.PTR{otherPTR, matchingPTR},
+		wantFound:  true,
+	}, {
+		wantUps:    nil,
+		name:       "no_matches",
+		staticConf: nil,
+		ptrs:       []*agdcnet.PTR{otherPTR},
+		wantFound:  false,
+	}, {
+		wantUps:    nil,
+		name:       "no_ptr",
+		staticConf: nil,
+		ptrs:       nil,
+		wantFound:  false,
+	}, {
+		wantUps:    ipUps,
+		name:       "ip_priority",
+		staticConf: staticConf,
+		ptrs:       []*agdcnet.PTR{matchingPTR},
+		wantFound:  true,
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			onLookupPTR := func(_ context.Context, _ netip.Addr) (ptrs []*agdcnet.PTR, err error) {
+				return tc.ptrs, nil
+			}
+			resolver := &testRDNSResolver{
+				onLookupPTR: onLookupPTR,
+			}
+
+			cs := client.NewDefaultStorage(&client.DefaultStorageConfig{
+				Logger:              testLogger,
+				Clock:               timeutil.SystemClock{},
+				UpstreamConstructor: client.DefaultUpstreamConstructor{},
+				RDNSResolver:        resolver,
+				DiscoveredHostnames: discoveredHostnames,
+				Static:              tc.staticConf,
+			})
+			servicetest.RequireRun(t, cs, testTimeout)
+
+			ctx := testutil.ContextWithTimeout(t, testTimeout)
+			got, ok := cs.Get(ctx, addr, testDomainCommon)
+
+			if !tc.wantFound {
+				assert.False(t, ok)
+				assert.Nil(t, got)
+
+				return
+			}
+
+			require.True(t, ok)
+			require.NotNil(t, got)
+
+			assert.Equal(t, tc.wantUps, got.Upstreams())
 		})
 	}
 }

@@ -1,13 +1,15 @@
 package cmd
 
 import (
+	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
 )
 
 // clientDiscoveryConfig is the configuration for client discovery.
 type clientDiscoveryConfig struct {
-	ARP *arpConfig `yaml:"arp"`
+	ARP  *arpConfig  `yaml:"arp"`
+	RDNS *rdnsConfig `yaml:"rdns"`
 }
 
 // type check
@@ -20,7 +22,11 @@ func (c *clientDiscoveryConfig) Validate() (err error) {
 		return nil
 	}
 
-	return c.ARP.Validate()
+	var errs []error
+	errs = validate.Append(errs, "arp", c.ARP)
+	errs = validate.Append(errs, "rdns", c.RDNS)
+
+	return errors.Join(errs...)
 }
 
 // arpConfig is the configuration for ARP-based client discovery.
@@ -48,5 +54,19 @@ func (a *arpConfig) Validate() (err error) {
 		return err
 	}
 
+	return nil
+}
+
+// rdnsConfig is the configuration for rDNS-based client discovery.
+type rdnsConfig struct {
+	Enabled bool `yaml:"enabled"`
+}
+
+// type check
+var _ validate.Interface = rdnsConfig{}
+
+// Validate implements the [validate.Interface] interface for *rdnsConfig.
+func (rdnsConfig) Validate() (err error) {
+	// TODO(f.setrakov): Validate.
 	return nil
 }

@@ -102,6 +102,10 @@ const (
 	// defaultARPRefreshInterval is the default interval to refresh the ARP
 	// cache.
 	defaultARPRefreshInterval = 1 * time.Minute
+
+	// defaultRDNSEnabled is the default value for the rDNS-based client
+	// discovery to be enabled.
+	defaultRDNSEnabled = false
 )
 
 // filterInterfaceAddrs gets the addresses as given by [net.InterfaceAddrs] and
@@ -269,6 +273,9 @@ func newDefaultConfig() (c *configuration, err error) {
 			ARP: &arpConfig{
 				Enabled:         defaultARPEnabled,
 				RefreshInterval: timeutil.Duration(defaultARPRefreshInterval),
+			},
+			RDNS: &rdnsConfig{
+				Enabled: defaultRDNSEnabled,
 			},
 		},
 	}, nil

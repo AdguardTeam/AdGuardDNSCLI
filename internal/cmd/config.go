@@ -201,17 +201,15 @@ func (c *configuration) Validate() (err error) {
 		errs = validate.Append(errs, v.Key, v.Value)
 	}
 
-	if c.isARPEnabled() {
-		return errors.Join(errs...)
-	}
-
 	if c.DNS == nil || c.DNS.Upstream == nil {
 		return errors.Join(errs...)
 	}
 
+	arpEnabled := c.isARPEnabled()
+	rdnsEnabled := c.isRDNSEnabled()
 	for _, name := range slices.Sorted(maps.Keys(c.DNS.Upstream.Groups)) {
 		gr := c.DNS.Upstream.Groups[name]
-		errs = validateUpstreamGroup(errs, name, gr)
+		errs = validateUpstreamGroup(errs, name, gr, arpEnabled, rdnsEnabled)
 	}
 
 	return errors.Join(errs...)
@@ -224,6 +222,8 @@ func validateUpstreamGroup(
 	errs []error,
 	name agdc.UpstreamGroupName,
 	gr *upstreamGroupConfig,
+	arpEnabled bool,
+	rdnsEnabled bool,
 ) (res []error) {
 	res = errs
 
@@ -237,9 +237,19 @@ func validateUpstreamGroup(
 			continue
 		}
 
-		if m.DiscoveredMAC != (agdcnet.MAC{}) {
+		if !arpEnabled && m.DiscoveredMAC != (agdcnet.MAC{}) {
 			err = fmt.Errorf(
 				"dns: upstream: groups: %q at index %d: discovered mac requires enabled arp",
+				name,
+				i,
+			)
+
+			res = append(res, err)
+		}
+
+		if !rdnsEnabled && m.DiscoveredHostname != "" {
+			err = fmt.Errorf(
+				"dns: upstream: groups: %q at index %d: discovered hostname requires enabled rdns",
 				name,
 				i,
 			)
@@ -259,4 +269,14 @@ func (c *configuration) isARPEnabled() (ok bool) {
 	}
 
 	return c.ClientDiscovery.ARP.Enabled
+}
+
+// isRDNSEnabled checks whether the rDNS-based client discovery is enabled in
+// the configuration.  c must not be nil.
+func (c *configuration) isRDNSEnabled() (ok bool) {
+	if c.ClientDiscovery == nil || c.ClientDiscovery.RDNS == nil {
+		return false
+	}
+
+	return c.ClientDiscovery.RDNS.Enabled
 }

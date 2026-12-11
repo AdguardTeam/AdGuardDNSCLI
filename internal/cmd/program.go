@@ -77,7 +77,12 @@ func (prog *program) Start(_ osservice.Service) (err error) {
 		return fmt.Errorf("creating mac source: %w", err)
 	}
 
-	err = initDNSService(ctx, prog.conf.DNS, prog.baseLogger, svcHdlr, macSrc)
+	var rdnsConf *rdnsConfig
+	if prog.conf.ClientDiscovery != nil {
+		rdnsConf = prog.conf.ClientDiscovery.RDNS
+	}
+
+	err = initDNSService(ctx, prog.conf.DNS, prog.baseLogger, svcHdlr, macSrc, rdnsConf)
 	if err != nil {
 		// Don't wrap the error, since it's informative enough as is.
 		return err

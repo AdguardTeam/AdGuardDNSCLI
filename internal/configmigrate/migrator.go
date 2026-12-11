@@ -124,6 +124,7 @@ func (m *Migrator) migrate(ctx context.Context, conf yObj, curr, targ SchemaVers
 		2: m.migrateTo3,
 		3: m.migrateTo4,
 		4: m.migrateTo5,
+		5: m.migrateTo6,
 	}
 
 	for i, migrate := range migrations[curr:targ] {

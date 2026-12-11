@@ -6,6 +6,10 @@ client_discovery:
     enabled: false
     # Interval at which the ARP table will be refreshed to detect new clients.
     refresh_interval: 1m
+  # rDNS client discovery settings.
+  rdns:
+    # If true, hostname-based client discovery will be enabled.
+    enabled: false
 # DNS server settings.
 dns:
   # DNS results caching settings.
@@ -139,4 +143,4 @@ log:
   verbose: false
 # Schema version of this config file.  This is bumped each time the config file
 # format is changed.
-schema_version: 5
+schema_version: 6
