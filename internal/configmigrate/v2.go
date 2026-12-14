@@ -51,7 +51,7 @@ func (m *Migrator) migrateTo2(ctx context.Context, conf yObj) (err error) {
 
 	serverVal[key] = yObj{
 		"enabled":  true,
-		"interval": timeutil.Duration(1 * time.Second),
+		"interval": timeutil.Duration(1 * time.Second).String(),
 		"count":    4,
 	}
 

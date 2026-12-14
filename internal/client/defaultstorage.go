@@ -134,7 +134,7 @@ type DefaultStorage struct {
 // be valid.
 func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage) {
 	static := newStaticClients(c.Static)
-	macStatic := newMacStaticClients(c.DiscoveredMAC)
+	macStatic := newMACStaticClients(c.DiscoveredMAC)
 
 	// Use the number of configured autodevice prefixes as the initial capacity
 	// of the autodevice slice, as it is a good enough estimate for the initial
@@ -198,13 +198,13 @@ func newStaticClients(static map[netip.Prefix]StaticClientConfig) (staticCls []*
 	return staticCls
 }
 
-// newMacStaticClients creates and returns the MAC-indexed static clients based
-// on the provided discoveredMac.
-func newMacStaticClients(
-	discoveredMac map[agdcnet.MAC]StaticClientConfig,
+// newMACStaticClients creates and returns the MAC-indexed static clients based
+// on the provided discoveredMAC.
+func newMACStaticClients(
+	discoveredMAC map[agdcnet.MAC]StaticClientConfig,
 ) (macStatic map[agdcnet.MAC][]*storedClient) {
 	macStatic = make(map[agdcnet.MAC][]*storedClient)
-	for mac, conf := range discoveredMac {
+	for mac, conf := range discoveredMAC {
 		storedClients := make([]*storedClient, 0, len(conf))
 
 		for domain, client := range conf {
@@ -236,7 +236,7 @@ func (d *DefaultStorage) Get(
 	l := d.logger.With("addr", addr, "domain", questionDomain)
 	l.DebugContext(ctx, "searching client")
 
-	c = d.findMacStatic(ctx, addr, questionDomain)
+	c = d.findMACStatic(ctx, l, addr, questionDomain)
 	if c != nil {
 		l.DebugContext(ctx, "found mac static client")
 
@@ -286,7 +286,7 @@ func (d *DefaultStorage) Shutdown(ctx context.Context) (err error) {
 		}
 	}
 
-	errs = d.closeMacStatic(errs)
+	errs = d.closeMACStatic(errs)
 
 	for _, c := range d.autodevice {
 		err = c.Close()
@@ -299,10 +299,10 @@ func (d *DefaultStorage) Shutdown(ctx context.Context) (err error) {
 	return errors.Join(errs...)
 }
 
-// closeMacStatic closes all upstreams for MAC static clients and appends any
+// closeMACStatic closes all upstreams for MAC static clients and appends any
 // errors encountered to the provided errs slice.  It returns the updated slice
 // of errors.
-func (d *DefaultStorage) closeMacStatic(orig []error) (res []error) {
+func (d *DefaultStorage) closeMACStatic(orig []error) (res []error) {
 	res = orig
 
 	var err error
@@ -328,10 +328,11 @@ type searchRequest struct {
 	domain string
 }
 
-// findMacStatic finds a static MAC client for addr and domain.  c is nil if no
-// static MAC client exist for addr and domain.
-func (d *DefaultStorage) findMacStatic(
+// findMACStatic finds a static MAC client for addr and domain.  c is nil if no
+// static MAC client exist for addr and domain.  logger must not be nil.
+func (d *DefaultStorage) findMACStatic(
 	ctx context.Context,
+	logger *slog.Logger,
 	addr netip.Addr,
 	domain string,
 ) (c Client) {
@@ -344,7 +345,7 @@ func (d *DefaultStorage) findMacStatic(
 		return nil
 	}
 
-	d.logger.DebugContext(
+	logger.DebugContext(
 		ctx,
 		"looking for mac static client",
 		"mac", mac,
@@ -356,7 +357,7 @@ func (d *DefaultStorage) findMacStatic(
 		return c
 	}
 
-	d.logger.DebugContext(ctx, "no mac static client found")
+	logger.DebugContext(ctx, "no mac static client found")
 
 	return nil
 }

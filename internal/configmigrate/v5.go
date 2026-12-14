@@ -37,7 +37,7 @@ func (m *Migrator) migrateTo5(ctx context.Context, conf yObj) (err error) {
 	conf[key] = yObj{
 		"arp": yObj{
 			"enabled":          false,
-			"refresh_interval": timeutil.Duration(time.Minute),
+			"refresh_interval": timeutil.Duration(time.Minute).String(),
 		},
 	}
 

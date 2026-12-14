@@ -18,9 +18,10 @@ import (
 
 // Test variables for the MAC cache tests.
 var (
-	testLogger       = slogutil.NewDiscardLogger()
-	testAddr         = netutil.IPv4Localhost()
-	testHardwareAddr = net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x05}
+	testLogger        = slogutil.NewDiscardLogger()
+	testAddr          = netutil.IPv4Localhost()
+	testHardwareAddr  = net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x05}
+	testHardwareAddr2 = net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x06}
 )
 
 // testTimeout is the common timeout for tests and contexts.
@@ -41,7 +42,7 @@ func TestCache_Refresh(t *testing.T) {
 		Neighbors: []*arp.Neighbor{neighbor},
 	})
 
-	c := newTestMacDB(t, &macdb.CacheConfig{ARP: static})
+	c := newTestMACDB(t, &macdb.CacheConfig{ARP: static})
 
 	ctx := testutil.ContextWithTimeout(t, testTimeout)
 	err = c.Refresh(ctx)
@@ -62,20 +63,33 @@ func TestCache_Refresh(t *testing.T) {
 	require.Equal(t, wantMAC, mac)
 }
 
+// TODO(m.kazantsev):  Consider adding a test for when the table is cleared
+// because the returned ARP table is empty.
 func TestCache_MAC(t *testing.T) {
 	t.Parallel()
 
 	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testHardwareAddr)
 	require.NoError(t, err)
 
+	wantMAC2, err := agdcnet.NewMACFromHardwareAddr(testHardwareAddr2)
+	require.NoError(t, err)
+
+	addr2 := testAddr.Next()
+
 	static := arp.NewStatic(&arp.StaticConfig{
 		Neighbors: []*arp.Neighbor{{
 			IP:  testAddr,
 			MAC: testHardwareAddr,
+		}, {
+			IP:  addr2,
+			MAC: testHardwareAddr2,
+		}, {
+			IP:  addr2,
+			MAC: net.HardwareAddr{},
 		}},
 	})
 
-	c := newTestMacDB(t, &macdb.CacheConfig{ARP: static})
+	c := newTestMACDB(t, &macdb.CacheConfig{ARP: static})
 
 	ctx := testutil.ContextWithTimeout(t, testTimeout)
 	err = c.Refresh(ctx)
@@ -90,8 +104,12 @@ func TestCache_MAC(t *testing.T) {
 		addr: testAddr,
 		want: wantMAC,
 	}, {
+		name: "skipping_invalid_mac",
+		addr: addr2,
+		want: wantMAC2,
+	}, {
 		name: "not_found",
-		addr: testAddr.Next(),
+		addr: addr2.Next(),
 		want: agdcnet.MAC{},
 	}}
 
@@ -105,9 +123,9 @@ func TestCache_MAC(t *testing.T) {
 	}
 }
 
-// newTestMacDB creates a new MAC cache for testing.  If conf or any of its
+// newTestMACDB creates a new MAC cache for testing.  If conf or any of its
 // fields are nil, default values are used.
-func newTestMacDB(tb testing.TB, conf *macdb.CacheConfig) (c *macdb.Cache) {
+func newTestMACDB(tb testing.TB, conf *macdb.CacheConfig) (c *macdb.Cache) {
 	tb.Helper()
 
 	conf = cmp.Or(conf, &macdb.CacheConfig{})
