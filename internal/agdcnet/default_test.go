@@ -1,6 +1,7 @@
 package agdcnet_test
 
 import (
+	"cmp"
 	"net"
 	"net/netip"
 	"slices"
@@ -80,20 +81,16 @@ func TestDefaultRDNSResolver_LookupPTR(t *testing.T) {
 		}},
 	}, {
 		name: "multiple_answers",
-		answ: []dns.RR{
-			&dns.MX{
-				Hdr: mxHeader,
-				Mx:  "bar.",
-			},
-			&dns.PTR{
-				Hdr: ptrHeader1,
-				Ptr: "bar.foo.",
-			},
-			&dns.PTR{
-				Hdr: ptrHeader2,
-				Ptr: "longer.ttl.",
-			},
-		},
+		answ: []dns.RR{&dns.MX{
+			Hdr: mxHeader,
+			Mx:  "bar.",
+		}, &dns.PTR{
+			Hdr: ptrHeader1,
+			Ptr: "bar.foo.",
+		}, &dns.PTR{
+			Hdr: ptrHeader2,
+			Ptr: "longer.ttl.",
+		}},
 		want: []*agdcnet.PTR{{
 			Hostname: "bar.foo.",
 			TTL:      testTTL * time.Second,
@@ -111,7 +108,10 @@ func TestDefaultRDNSResolver_LookupPTR(t *testing.T) {
 			clock := &faketime.Clock{OnNow: func() (n time.Time) { return now }}
 			addr := runTestDNSServer(t, tc.answ, dns.RcodeSuccess)
 
-			r := newTestRDNSResolver(t, clock, addr)
+			r := newTestRDNSResolver(t, &agdcnet.DefaultRDNSResolverConfig{
+				UpstreamConfig: newTestUpstreamConfig(t, addr),
+				Clock:          clock,
+			})
 
 			ctx := testutil.ContextWithTimeout(t, testTimeout)
 			ctx = slogutil.ContextWithLogger(ctx, testLogger)
@@ -178,7 +178,9 @@ func TestDefaultRDNSResolver_LookupPTR_errors(t *testing.T) {
 
 			addr := runTestDNSServer(t, tc.answ, tc.rcode)
 
-			r := newTestRDNSResolver(t, timeutil.SystemClock{}, addr)
+			r := newTestRDNSResolver(t, &agdcnet.DefaultRDNSResolverConfig{
+				UpstreamConfig: newTestUpstreamConfig(t, addr),
+			})
 
 			ctx := testutil.ContextWithTimeout(t, testTimeout)
 			ctx = slogutil.ContextWithLogger(ctx, testLogger)
@@ -237,26 +239,32 @@ func runTestDNSServer(tb testing.TB, answ []dns.RR, rcode int) (addr net.Addr) {
 	return addr
 }
 
-// newTestRDNSResolver creates a new upstream and a new
-// *agdcnet.DefaultRDNSResolver for tests.
-//
-// TODO(f.setrakov): Use common pattern with config struct.
-func newTestRDNSResolver(
-	tb testing.TB,
-	clock timeutil.Clock,
-	addr net.Addr,
-) (r *agdcnet.DefaultRDNSResolver) {
+// newTestUpstreamConfig is a helper that returns an upstream config set up to
+// resolve requests using a DNS server on a given addr.
+func newTestUpstreamConfig(tb testing.TB, addr net.Addr) (upsConf *proxy.UpstreamConfig) {
 	tb.Helper()
 
 	ups, err := upstream.NewUpstreamResolver("tcp://"+addr.String(), nil)
 	require.NoError(tb, err)
 
-	upstreamConf := &proxy.UpstreamConfig{
+	return &proxy.UpstreamConfig{
 		Upstreams: []upstream.Upstream{ups},
 	}
+}
+
+// newTestRDNSResolver is a helper that returns a properly initialized
+// *agdcnet.DefaultRDNSResolver for tests.  conf must not be nil and must
+// contain a valid upstream config.
+//
+// TODO(f.setrakov): Consider using some default upstream config.
+func newTestRDNSResolver(
+	tb testing.TB,
+	conf *agdcnet.DefaultRDNSResolverConfig,
+) (r *agdcnet.DefaultRDNSResolver) {
+	tb.Helper()
 
 	return agdcnet.NewDefaultRDNSResolver(&agdcnet.DefaultRDNSResolverConfig{
-		Clock:          clock,
-		UpstreamConfig: upstreamConf,
+		Clock:          cmp.Or[timeutil.Clock](conf.Clock, timeutil.SystemClock{}),
+		UpstreamConfig: conf.UpstreamConfig,
 	})
 }

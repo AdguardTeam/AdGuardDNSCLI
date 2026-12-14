@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/AdguardTeam/dnsproxy/proxy"
@@ -174,16 +175,8 @@ func (r *DefaultRDNSResolver) sendDNSRequest(
 		return nil, fmt.Errorf("reversing addr: %w", err)
 	}
 
-	req := &dns.Msg{
-		Id:               dns.Id(),
-		Compress:         true,
-		RecursionDesired: true,
-		Question: []dns.Question{{
-			Name:   dns.Fqdn(rAddr),
-			Qtype:  dns.TypePTR,
-			Qclass: dns.ClassINET,
-		}},
-	}
+	req := (&dns.Msg{}).SetQuestion(dns.Fqdn(rAddr), dns.TypePTR)
+	req.Compress = true
 
 	// TODO(m.kazantsev):  Export the [proxy.UpstreamConfig] methods for
 	// choosing upstreams.
@@ -284,10 +277,24 @@ func (r *DefaultRDNSResolver) ptrFromResponse(
 	resp *dns.Msg,
 	addr netip.Addr,
 ) (ptrs []*PTR, err error) {
+	var errs []error
 	// TODO(f.setrakov): Consider better handling for non PTR records.
-	for _, ans := range resp.Answer {
+	for i, ans := range resp.Answer {
 		ptr, ok := ans.(*dns.PTR)
 		if !ok {
+			continue
+		}
+
+		if !dns.IsFqdn(ptr.Ptr) {
+			errs = append(errs, fmt.Errorf("answer: at index %d: %q is not a fqdn", i, ptr.Ptr))
+
+			continue
+		}
+
+		err = netutil.ValidateHostname(strings.TrimSuffix(ptr.Ptr, "."))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("answer: at index %d: %w", i, err))
+
 			continue
 		}
 
@@ -307,7 +314,11 @@ func (r *DefaultRDNSResolver) ptrFromResponse(
 
 	r.cacheResponse(addr, defaultCacheTTL, nil)
 
-	return nil, fmt.Errorf("ptr responses for %s: %w", addr, errors.ErrNoValue)
+	if err = errors.Join(errs...); err == nil {
+		err = errors.ErrNoValue
+	}
+
+	return nil, fmt.Errorf("ptr responses for %s: %w", addr, err)
 }
 
 // cachedPTR is the cached answer.  In case of negative caching, ptrs is nil.

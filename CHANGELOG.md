@@ -16,6 +16,10 @@ See also the [v0.2.3 GitHub milestone][ms-v0.2.3].
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
 
+### Security
+
+- Go version has been updated to prevent the possibility of exploiting the Go vulnerabilities fixed in [1.27.5][go-1.27.5].
+
 ### Added
 
 - The client storage now supports identification of clients by their MAC addresses in addition to their IP prefixes.  This is a preparatory change for the ARP-based client discovery.
@@ -62,6 +66,8 @@ In this release, the schema version has changed from 4 to 5.
 - The ARP-based client discovery is not implemented yet.  Do not set `client_discovery.arp.enabled` to `true`, because the server will fail to start with the `creating mac source: unsupported operation` error.
 
 - The `discovered_mac` match field cannot be used yet, since it requires the ARP-based client discovery to be enabled.  Setting `discovered_mac` while `client_discovery.arp.enabled` is `false` leads to a configuration validation error.
+
+[go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
 
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
