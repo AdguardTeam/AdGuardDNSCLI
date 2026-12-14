@@ -123,8 +123,11 @@ type DefaultStorage struct {
 	mu         *sync.Mutex
 	identified map[HumanID]*identity
 
-	// static stores known static clients.  It must be kept sorted by prefix.
-	// It also must not contain empty and overlapping prefixes.
+	// static stores known static clients.  It must be kept sorted according
+	// to [storedClient.compare].  Non-empty prefixes must be valid and must
+	// not overlap.  An empty prefix imposes no address restriction, so such a
+	// client is matched by domain only.  Multiple clients may share an empty
+	// prefix if their domains differ.
 	static []*storedClient
 
 	cleanupIvl time.Duration

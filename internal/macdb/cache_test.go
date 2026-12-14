@@ -18,10 +18,10 @@ import (
 
 // Test variables for the MAC cache tests.
 var (
-	testLogger        = slogutil.NewDiscardLogger()
-	testAddr          = netutil.IPv4Localhost()
-	testHardwareAddr  = net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x05}
-	testHardwareAddr2 = net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x06}
+	testLogger = slogutil.NewDiscardLogger()
+	testAddr   = netutil.IPv4Localhost()
+	testMAC    = net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x05}
+	testMAC2   = net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x06}
 )
 
 // testTimeout is the common timeout for tests and contexts.
@@ -30,12 +30,12 @@ const testTimeout = 1 * time.Second
 func TestCache_Refresh(t *testing.T) {
 	t.Parallel()
 
-	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testHardwareAddr)
+	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testMAC)
 	require.NoError(t, err)
 
 	neighbor := &arp.Neighbor{
 		IP:  testAddr,
-		MAC: testHardwareAddr,
+		MAC: testMAC,
 	}
 
 	static := arp.NewStatic(&arp.StaticConfig{
@@ -51,9 +51,8 @@ func TestCache_Refresh(t *testing.T) {
 	mac := c.MAC(ctx, testAddr)
 	require.Equal(t, wantMAC, mac)
 
-	newHw := net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x06}
-	neighbor.MAC = newHw
-	wantMAC, err = agdcnet.NewMACFromHardwareAddr(newHw)
+	neighbor.MAC = testMAC2
+	wantMAC, err = agdcnet.NewMACFromHardwareAddr(testMAC2)
 	require.NoError(t, err)
 
 	err = c.Refresh(ctx)
@@ -68,10 +67,10 @@ func TestCache_Refresh(t *testing.T) {
 func TestCache_MAC(t *testing.T) {
 	t.Parallel()
 
-	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testHardwareAddr)
+	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testMAC)
 	require.NoError(t, err)
 
-	wantMAC2, err := agdcnet.NewMACFromHardwareAddr(testHardwareAddr2)
+	wantMAC2, err := agdcnet.NewMACFromHardwareAddr(testMAC2)
 	require.NoError(t, err)
 
 	addr2 := testAddr.Next()
@@ -79,10 +78,10 @@ func TestCache_MAC(t *testing.T) {
 	static := arp.NewStatic(&arp.StaticConfig{
 		Neighbors: []*arp.Neighbor{{
 			IP:  testAddr,
-			MAC: testHardwareAddr,
+			MAC: testMAC,
 		}, {
 			IP:  addr2,
-			MAC: testHardwareAddr2,
+			MAC: testMAC2,
 		}, {
 			IP:  addr2,
 			MAC: net.HardwareAddr{},
