@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdcnet"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/client"
 	"github.com/AdguardTeam/dnsproxy/dnsproxytest"
 	"github.com/AdguardTeam/dnsproxy/upstream"
@@ -145,4 +146,17 @@ func newComparableUpstreamConstructor() (uc *testUpstreamConstructor) {
 	return &testUpstreamConstructor{
 		onAddressToUpstream: f,
 	}
+}
+
+// testMACSource is a mock implementation of the [client.MACSource] interface.
+type testMACSource struct {
+	onMAC func(ctx context.Context, addr netip.Addr) (mac agdcnet.MAC)
+}
+
+// type check
+var _ client.MACSource = (*testMACSource)(nil)
+
+// MAC implements the [client.MACSource] interface for *testMACSource.
+func (c *testMACSource) MAC(ctx context.Context, addr netip.Addr) (mac agdcnet.MAC) {
+	return c.onMAC(ctx, addr)
 }

@@ -5,15 +5,20 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"time"
 
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/client"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/dnssvc"
+	"github.com/AdguardTeam/AdGuardDNSCLI/internal/macdb"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/dnsproxy/upstream"
 	"github.com/AdguardTeam/golibs/container"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/netutil/arp"
+	"github.com/AdguardTeam/golibs/service"
+	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
 )
 
@@ -126,15 +131,15 @@ func (c *ipPortConfig) Validate() (err error) {
 }
 
 // initDNSService creates and starts the DNS service.  c, baseLogger, svcHdlr,
-// and macSrc must not be nil.
+// and clientDiscovery must not be nil.
 func initDNSService(
 	ctx context.Context,
 	c *dnsConfig,
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
-	macSrc client.MACSource,
+	clientDiscovery *clientDiscoveryConfig,
 ) (err error) {
-	dnsConf, err := newDNSServiceConfig(ctx, c, baseLogger, svcHdlr, macSrc)
+	dnsConf, err := newDNSServiceConfig(ctx, c, baseLogger, svcHdlr, clientDiscovery)
 	if err != nil {
 		// Don't wrap the error, because it is informative enough as is.
 		return err
@@ -156,13 +161,13 @@ func initDNSService(
 }
 
 // newDNSServiceConfig builds a new DNS configuration.  c must be valid,
-// baseLogger, svcHdlr, and macSrc must not be nil.
+// baseLogger, svcHdlr, and clientDiscovery must not be nil.
 func newDNSServiceConfig(
 	ctx context.Context,
 	c *dnsConfig,
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
-	macSrc client.MACSource,
+	clientDiscovery *clientDiscoveryConfig,
 ) (conf *dnssvc.Config, err error) {
 	boot, closers, err := newResolvers(c.Bootstrap, baseLogger)
 	if err != nil {
@@ -191,6 +196,50 @@ func newDNSServiceConfig(
 	)
 	if err != nil {
 		return nil, fmt.Errorf("classifying upstreams: %w", err)
+	}
+
+	var (
+		macSrc       client.MACSource = client.EmptyMACSource{}
+		macRefresher service.Refresher
+	)
+	if clientDiscovery != nil && clientDiscovery.ARP != nil && clientDiscovery.ARP.Enabled {
+		systemARP := arp.NewSystem(ctx, &arp.SystemConfig{
+			Logger: baseLogger.With(slogutil.KeyPrefix, "arp"),
+		})
+
+		cache := macdb.NewCache(&macdb.CacheConfig{
+			Logger: baseLogger.With(slogutil.KeyPrefix, "macdb"),
+			ARP:    systemARP,
+		})
+
+		// Refresh initially.  Do not log or return an error, as Refresh is
+		// best-effort and failure here should not prevent the service from
+		// starting.
+		_ = cache.Refresh(ctx)
+
+		macSrc = cache
+		macRefresher = cache
+	}
+
+	if macRefresher != nil {
+		refreshWorker := service.NewRefreshWorker(&service.RefreshWorkerConfig{
+			Refresher: macRefresher,
+			Schedule: timeutil.NewConstSchedule(
+				time.Duration(clientDiscovery.ARP.RefreshInterval),
+			),
+			ErrorHandler: service.NewSlogErrorHandler(
+				baseLogger.With(slogutil.KeyPrefix, "macdb"),
+				slog.LevelWarn,
+				"refreshing mac cache",
+			),
+		})
+
+		err = refreshWorker.Start(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("starting refresh worker: %w", err)
+		}
+
+		svcHdlr.add(refreshWorker)
 	}
 
 	cs := newClientStorage(

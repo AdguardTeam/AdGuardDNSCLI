@@ -3,7 +3,7 @@ client_discovery:
   # ARP-based client discovery settings.
   arp:
     # If true, ARP-based client discovery will be enabled.
-    enabled: false
+    enabled: true
     # Interval at which the ARP table will be refreshed to detect new clients.
     refresh_interval: 1m
 # DNS server settings.
@@ -68,6 +68,11 @@ dns:
         # etc.
         match:
           - question_domain: 'mycompany.local'
+          # Matches the device with this MAC address.  Requires
+          # client_discovery.arp.enabled to be true and an ARP entry for the
+          # client.  A match entry cannot contain both client and
+          # discovered_mac and cannot be combined with autodevice.
+          - discovered_mac: '00:1a:2b:3c:4d:5e'
       'abcd1234_doh':
         address: 'https://d.adguard-dns.com/dns-query/abcd1234'
         autodevice:
