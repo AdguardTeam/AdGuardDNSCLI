@@ -268,7 +268,7 @@ func (d *DefaultStorage) Get(
 				"domain", questionDomain,
 			)
 
-			c = d.findStaticClient(mac, d.macStatic, questionDomain)
+			c = findStaticClient(mac, d.macStatic, questionDomain)
 			if c != nil {
 				l.DebugContext(ctx, "found mac static client")
 
@@ -306,7 +306,7 @@ func (d *DefaultStorage) Get(
 
 // matchHostnameStatic finds the first static client matching questionDomain and
 // a PTR hostname of addr.  It returns nil if there is no match or the PTR
-// lookup fails.
+// lookup fails.  l must not be nil.
 func (d *DefaultStorage) matchHostnameStatic(
 	ctx context.Context,
 	addr netip.Addr,
@@ -327,7 +327,7 @@ func (d *DefaultStorage) matchHostnameStatic(
 
 	for _, p := range ptrs {
 		hostname := agdcnet.NormalizeHostname(p.Hostname)
-		c = d.findStaticClient(hostname, d.hostnameStatic, questionDomain)
+		c = findStaticClient(hostname, d.hostnameStatic, questionDomain)
 		if c != nil {
 			l.DebugContext(ctx, "found hostname static client")
 
@@ -823,7 +823,7 @@ func (c *storedClient) matches(addr netip.Addr, domain string) (ok bool) {
 // findStaticClient finds matching client in staticClients for given key and
 // domain.  It is intended to be used for MAC and hostname static clients.
 // staticClients must not be nil.
-func (d *DefaultStorage) findStaticClient[T comparable](
+func findStaticClient[T comparable](
 	key T,
 	staticClients map[T][]*storedClient,
 	domain string,
