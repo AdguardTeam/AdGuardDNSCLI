@@ -72,7 +72,7 @@ func (prog *program) Start(_ osservice.Service) (err error) {
 		svcHdlr.add(debugSvc)
 	}
 
-	macSrc, err := newMacSource(prog.conf.ClientDiscovery)
+	macSrc, err := newMACSource(prog.conf.ClientDiscovery)
 	if err != nil {
 		return fmt.Errorf("creating mac source: %w", err)
 	}
@@ -92,11 +92,11 @@ func (prog *program) Start(_ osservice.Service) (err error) {
 	return nil
 }
 
-// newMacSource creates a new MAC source based on the client discovery
+// newMACSource creates a new MAC source based on the client discovery
 // configuration. If ARP is not enabled, it returns an empty MAC source.
 // If ARP is enabled, it currently returns an error since ARP-based MAC source
 // is not implemented.
-func newMacSource(conf *clientDiscoveryConfig) (src client.MACSource, err error) {
+func newMACSource(conf *clientDiscoveryConfig) (src client.MACSource, err error) {
 	if conf == nil || conf.ARP == nil || !conf.ARP.Enabled {
 		return client.EmptyMACSource{}, nil
 	}

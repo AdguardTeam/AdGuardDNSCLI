@@ -112,8 +112,8 @@ type DefaultStorage struct {
 	searchQueue *queue[searchRequest, Client]
 
 	// macStatic stores static clients indexed by their MAC addresses.  It is
-	// used to quickly find clients based on their MAC addresses.  Each slice
-	// value must be sorted by [storedClient.domain].
+	// used to quickly find clients based on their MAC addresses.  Values must
+	// be sorted according to the [storedClient.compare].
 	macStatic map[agdcnet.MAC][]*storedClient
 
 	gcDone     chan unit
@@ -123,8 +123,11 @@ type DefaultStorage struct {
 	mu         *sync.Mutex
 	identified map[HumanID]*identity
 
-	// static stores known static clients.  It must be kept sorted by prefix.
-	// It also must not contain empty and overlapping prefixes.
+	// static stores known static clients.  It must be kept sorted according
+	// to [storedClient.compare].  Non-empty prefixes must be valid and must
+	// not overlap.  An empty prefix imposes no address restriction, so such a
+	// client is matched by domain only.  Multiple clients may share an empty
+	// prefix if their domains differ.
 	static []*storedClient
 
 	cleanupIvl time.Duration
@@ -134,7 +137,7 @@ type DefaultStorage struct {
 // be valid.
 func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage) {
 	static := newStaticClients(c.Static)
-	macStatic := newMacStaticClients(c.DiscoveredMAC)
+	macStatic := newMACStaticClients(c.DiscoveredMAC)
 
 	// Use the number of configured autodevice prefixes as the initial capacity
 	// of the autodevice slice, as it is a good enough estimate for the initial
@@ -198,13 +201,13 @@ func newStaticClients(static map[netip.Prefix]StaticClientConfig) (staticCls []*
 	return staticCls
 }
 
-// newMacStaticClients creates and returns the MAC-indexed static clients based
-// on the provided discoveredMac.
-func newMacStaticClients(
-	discoveredMac map[agdcnet.MAC]StaticClientConfig,
+// newMACStaticClients creates and returns the MAC-indexed static clients based
+// on the provided discoveredMAC.
+func newMACStaticClients(
+	discoveredMAC map[agdcnet.MAC]StaticClientConfig,
 ) (macStatic map[agdcnet.MAC][]*storedClient) {
 	macStatic = make(map[agdcnet.MAC][]*storedClient)
-	for mac, conf := range discoveredMac {
+	for mac, conf := range discoveredMAC {
 		storedClients := make([]*storedClient, 0, len(conf))
 
 		for domain, client := range conf {
@@ -236,28 +239,11 @@ func (d *DefaultStorage) Get(
 	l := d.logger.With("addr", addr, "domain", questionDomain)
 	l.DebugContext(ctx, "searching client")
 
-	if len(d.macStatic) > 0 {
-		mac := d.macSource.MAC(ctx, addr)
-		if mac != (agdcnet.MAC{}) {
-			l.DebugContext(
-				ctx,
-				"looking for mac static client",
-				"mac", mac,
-				"domain", questionDomain,
-			)
+	c = d.findMACStatic(ctx, l, addr, questionDomain)
+	if c != nil {
+		l.DebugContext(ctx, "found mac static client")
 
-			c = d.findMACStaticClient(mac, questionDomain)
-			if c != nil {
-				l.DebugContext(ctx, "found mac static client")
-
-				return c, true
-			}
-
-			l.DebugContext(
-				ctx,
-				"no mac static client found, looking for a static client by addr and domain",
-			)
-		}
+		return c, true
 	}
 
 	c = d.findStaticClient(addr, questionDomain)
@@ -303,7 +289,7 @@ func (d *DefaultStorage) Shutdown(ctx context.Context) (err error) {
 		}
 	}
 
-	errs = d.closeMacStatic(errs)
+	errs = d.closeMACStatic(errs)
 
 	for _, c := range d.autodevice {
 		err = c.Close()
@@ -316,14 +302,16 @@ func (d *DefaultStorage) Shutdown(ctx context.Context) (err error) {
 	return errors.Join(errs...)
 }
 
-// closeMacStatic closes all upstreams for MAC static clients and appends any
+// closeMACStatic closes all upstreams for MAC static clients and appends any
 // errors encountered to the provided errs slice.  It returns the updated slice
 // of errors.
-func (d *DefaultStorage) closeMacStatic(orig []error) (res []error) {
+func (d *DefaultStorage) closeMACStatic(orig []error) (res []error) {
 	res = orig
 
 	var err error
-	for mac, cls := range d.macStatic {
+	for _, mac := range slices.SortedFunc(maps.Keys(d.macStatic), agdcnet.MAC.Compare) {
+		cls := d.macStatic[mac]
+
 		for _, c := range cls {
 			err = c.client.Upstreams().Close()
 			if err != nil {
@@ -341,6 +329,40 @@ func (d *DefaultStorage) closeMacStatic(orig []error) (res []error) {
 type searchRequest struct {
 	addr   netip.Addr
 	domain string
+}
+
+// findMACStatic finds a static MAC client for addr and domain.  c is nil if no
+// static MAC client exist for addr and domain.  logger must not be nil.
+func (d *DefaultStorage) findMACStatic(
+	ctx context.Context,
+	logger *slog.Logger,
+	addr netip.Addr,
+	domain string,
+) (c Client) {
+	if len(d.macStatic) == 0 {
+		return nil
+	}
+
+	mac := d.macSource.MAC(ctx, addr)
+	if mac == (agdcnet.MAC{}) {
+		return nil
+	}
+
+	logger.DebugContext(
+		ctx,
+		"looking for mac static client",
+		"mac", mac,
+		"domain", domain,
+	)
+
+	c = d.findMACStaticClient(mac, domain)
+	if c != nil {
+		return c
+	}
+
+	logger.DebugContext(ctx, "no mac static client found")
+
+	return nil
 }
 
 // findStaticClient finds a static client for addr and domain.  c is nil if no
@@ -634,8 +656,10 @@ func (d *DefaultStorage) setFinalizer(ctx context.Context, c Client) {
 type storedClient struct {
 	client Client
 
-	// prefix must be valid for any client stored in [DefaultStorage].  If
-	// client is [*autodeviceClient], prefix must be a single IP address.
+	// prefix is the IP prefix used to match clients by address. A zero
+	// [netip.Prefix] imposes no address restriction. It is always zero for
+	// clients stored in [DefaultStorage.macStatic], which are matched by MAC
+	// address.  All non-zero prefixes must be valid.
 	prefix netip.Prefix
 
 	// domain is a non-FQDN domain name.  A question domain should be equal or a

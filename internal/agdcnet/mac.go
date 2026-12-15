@@ -24,12 +24,12 @@ const (
 	macLenInfiniBand = 20
 )
 
-// lenByMacType returns the length of the MAC address based on the length
+// lenByMACType returns the length of the MAC address based on the length
 // discriminator.  macType must be one of the following values:
 //   - [macTypeEUI48]
 //   - [macTypeEUI64]
 //   - [macTypeInfiniBand]
-func lenByMacType(macType uint8) (l int) {
+func lenByMACType(macType uint8) (l int) {
 	switch macType {
 	case macTypeEUI48:
 		return macLenEUI48
@@ -101,7 +101,7 @@ func (m MAC) String() (s string) {
 		return ""
 	}
 
-	l := lenByMacType(m.address[0])
+	l := lenByMACType(m.address[0])
 
 	return net.HardwareAddr(m.address[1 : 1+l]).String()
 }
