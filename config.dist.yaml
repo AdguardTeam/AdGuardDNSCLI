@@ -8,7 +8,8 @@ client_discovery:
     refresh_interval: 1m
   # rDNS client discovery settings.
   rdns:
-    # If true, hostname-based client discovery will be enabled.
+    # If true, hostname-based client discovery will be enabled.  It requires the
+    # 'private' upstream group for rDNS lookups.
     enabled: false
 # DNS server settings.
 dns:
@@ -71,6 +72,9 @@ dns:
         # Matches "www.mycompany.local", "www.jira.mycompany.local",
         # etc.
         match:
+          # If "client_discovery.rdns.enabled" is "true", the entry below can be
+          # uncommented to match clients whose hostname is "nas.office.example":
+          # - discovered_hostname: 'nas.office.example'
           - question_domain: 'mycompany.local'
       'abcd1234_doh':
         address: 'https://d.adguard-dns.com/dns-query/abcd1234'

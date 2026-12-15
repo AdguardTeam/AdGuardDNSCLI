@@ -63,10 +63,14 @@ type rdnsConfig struct {
 }
 
 // type check
-var _ validate.Interface = rdnsConfig{}
+var _ validate.Interface = (*rdnsConfig)(nil)
 
 // Validate implements the [validate.Interface] interface for *rdnsConfig.
-func (rdnsConfig) Validate() (err error) {
+func (r *rdnsConfig) Validate() (err error) {
+	if r == nil {
+		return nil
+	}
+
 	// TODO(f.setrakov): Validate.
 	return nil
 }

@@ -387,8 +387,8 @@ func (d *DefaultStorage) closeMacStatic(orig []error) (res []error) {
 	res = orig
 
 	var err error
-	for mac, cls := range d.macStatic {
-		for _, c := range cls {
+	for _, mac := range slices.SortedFunc(maps.Keys(d.macStatic), agdcnet.MAC.Compare) {
+		for _, c := range d.macStatic[mac] {
 			err = c.client.Upstreams().Close()
 			if err != nil {
 				err = fmt.Errorf("closing upstreams for %q and %s: %w", c.domain, mac, err)
@@ -409,8 +409,8 @@ func (d *DefaultStorage) closeHostnameStatic(orig []error) (res []error) {
 	res = orig
 
 	var err error
-	for hostname, cls := range d.hostnameStatic {
-		for _, c := range cls {
+	for _, hostname := range slices.SortedFunc(maps.Keys(d.hostnameStatic), strings.Compare) {
+		for _, c := range d.hostnameStatic[hostname] {
 			err = c.client.Upstreams().Close()
 			if err != nil {
 				err = fmt.Errorf("closing upstreams for %q and %q: %w", c.domain, hostname, err)

@@ -8,7 +8,6 @@ import (
 	"net/netip"
 	"os"
 
-	"github.com/AdguardTeam/AdGuardDNSCLI/internal/client"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/debugsvc"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -72,17 +71,7 @@ func (prog *program) Start(_ osservice.Service) (err error) {
 		svcHdlr.add(debugSvc)
 	}
 
-	macSrc, err := newMacSource(prog.conf.ClientDiscovery)
-	if err != nil {
-		return fmt.Errorf("creating mac source: %w", err)
-	}
-
-	var rdnsConf *rdnsConfig
-	if prog.conf.ClientDiscovery != nil {
-		rdnsConf = prog.conf.ClientDiscovery.RDNS
-	}
-
-	err = initDNSService(ctx, prog.conf.DNS, prog.baseLogger, svcHdlr, macSrc, rdnsConf)
+	err = initDNSService(ctx, prog.conf, prog.baseLogger, svcHdlr)
 	if err != nil {
 		// Don't wrap the error, since it's informative enough as is.
 		return err
@@ -95,20 +84,6 @@ func (prog *program) Start(_ osservice.Service) (err error) {
 	go svcHdlr.handle(ctx, svcHdlrLog, prog.errCh)
 
 	return nil
-}
-
-// newMacSource creates a new MAC source based on the client discovery
-// configuration. If ARP is not enabled, it returns an empty MAC source.
-// If ARP is enabled, it currently returns an error since ARP-based MAC source
-// is not implemented.
-func newMacSource(conf *clientDiscoveryConfig) (src client.MACSource, err error) {
-	if conf == nil || conf.ARP == nil || !conf.ARP.Enabled {
-		return client.EmptyMACSource{}, nil
-	}
-
-	// TODO(m.kazantsev):  Remove this check once ARP-based MAC source is
-	// implemented in AGDNS-4776.
-	return nil, errors.ErrUnsupported
 }
 
 // Stop implements the [osservice.Interface] interface for [*program].

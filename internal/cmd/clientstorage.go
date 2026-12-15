@@ -62,8 +62,7 @@ type hostnameStaticClients map[string]client.StaticClientConfig
 // Its keys, if not empty, must be valid prefixes, and its values must be valid.
 type autodeviceClients map[netip.Prefix]client.AutodeviceClientConfig
 
-// newClientStorage creates a [client.Storage].  All arguments except rdnsConf
-// must not be nil.
+// newClientStorage creates a [client.Storage].  All arguments must not be nil.
 //
 // TODO(f.setrakov): Consider using a struct here.
 func newClientStorage(
@@ -107,11 +106,11 @@ func newClientStorage(
 	return client.NewDefaultStorage(clientStrgConf)
 }
 
-// newRDNSResolver returns properly initialized rDNS resolver.  If conf is not
-// nil and conf.Enabled is true, privateUps must be valid according to
+// newRDNSResolver returns properly initialized rDNS resolver.  conf must not be
+// nil.  If conf.Enabled is true, privateUps must be valid according to
 // [proxy.ValidatePrivateConfig].
 func newRDNSResolver(conf *rdnsConfig, privateUps *proxy.UpstreamConfig) (r agdcnet.RDNSResolver) {
-	if conf == nil || !conf.Enabled {
+	if !conf.Enabled {
 		return agdcnet.EmptyRDNSResolver{}
 	}
 

@@ -207,6 +207,11 @@ func (c *configuration) Validate() (err error) {
 
 	arpEnabled := c.isARPEnabled()
 	rdnsEnabled := c.isRDNSEnabled()
+	if rdnsEnabled && c.DNS.Upstream.Groups[agdc.UpstreamGroupNamePrivate] == nil {
+		const errMsg = "client_discovery: rdns: dns.upstream.groups.private must be set"
+		errs = append(errs, errors.Error(errMsg))
+	}
+
 	for _, name := range slices.Sorted(maps.Keys(c.DNS.Upstream.Groups)) {
 		gr := c.DNS.Upstream.Groups[name]
 		errs = validateUpstreamGroup(errs, name, gr, arpEnabled, rdnsEnabled)
@@ -265,7 +270,7 @@ func validateUpstreamGroup(
 // configuration.  c must not be nil.
 func (c *configuration) isARPEnabled() (ok bool) {
 	if c.ClientDiscovery == nil || c.ClientDiscovery.ARP == nil {
-		return false
+		return defaultARPEnabled
 	}
 
 	return c.ClientDiscovery.ARP.Enabled
@@ -275,7 +280,7 @@ func (c *configuration) isARPEnabled() (ok bool) {
 // the configuration.  c must not be nil.
 func (c *configuration) isRDNSEnabled() (ok bool) {
 	if c.ClientDiscovery == nil || c.ClientDiscovery.RDNS == nil {
-		return false
+		return defaultRDNSEnabled
 	}
 
 	return c.ClientDiscovery.RDNS.Enabled

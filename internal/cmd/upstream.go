@@ -232,14 +232,14 @@ func (c *upstreamGroupConfig) validateAsCustom(s matchSet, n agdc.UpstreamGroupN
 	return errors.Join(errs...)
 }
 
-// validateMatchIfAutodevice appends an error to errs for each match entry that
+// validateMatchIfAutodevice appends an error to orig for each match entry that
 // is invalid when autodevice is enabled.  It returns the updated slice of
 // errors.
-func (c *upstreamGroupConfig) validateMatchIfAutodevice(errs []error) (res []error) {
-	res = errs
+func (c *upstreamGroupConfig) validateMatchIfAutodevice(orig []error) (errs []error) {
+	errs = orig
 
 	if c.Autodevice == nil || !c.Autodevice.Enabled {
-		return res
+		return errs
 	}
 
 	var err error
@@ -248,28 +248,24 @@ func (c *upstreamGroupConfig) validateMatchIfAutodevice(errs []error) (res []err
 			continue
 		}
 
+		const errFmt = "match: at index %d: autodevice enabled: %s should not be set"
+
 		// TODO(m.kazantsev):  Consider combining autodevice and ARP.
 		if m.DiscoveredMAC != (agdcnet.MAC{}) {
-			err = fmt.Errorf(
-				"match: at index %d: autodevice enabled: discovered_mac should not be set",
-				i,
-			)
+			err = fmt.Errorf(errFmt, i, "discovered_mac")
 
-			res = append(res, err)
+			errs = append(errs, err)
 		}
 
 		// TODO(f.setrakov):  Consider combining autodevice and rDNS.
 		if m.DiscoveredHostname != "" {
-			err = fmt.Errorf(
-				"match: at index %d: autodevice enabled: discovered_hostname should not be set",
-				i,
-			)
+			err = fmt.Errorf(errFmt, i, "discovered_hostname")
 
-			res = append(res, err)
+			errs = append(errs, err)
 		}
 	}
 
-	return res
+	return errs
 }
 
 // validateAutodeviceAddress returns an error if address is not a valid URL for

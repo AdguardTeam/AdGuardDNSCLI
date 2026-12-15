@@ -7,8 +7,9 @@ import (
 	"github.com/AdguardTeam/golibs/errors"
 )
 
-// migrateTo6 migrates the configuration from version 5 to version 6.  It adds
-// the rdns object to the client_discovery object with enabled set to false:
+// migrateTo6 migrates the configuration from version 5 to version 6.  If the
+// client_discovery object is present, it adds to it the rdns object with
+// enabled set to false.  Otherwise, it only updates schema_version:
 //
 // # Before:
 //
@@ -24,13 +25,11 @@ import (
 //	        enabled: false
 //	schema_version: 6
 func (m *Migrator) migrateTo6(_ context.Context, conf yObj) (err error) {
-	const (
-		target       SchemaVersion = 6
-		keyDiscovery               = "client_discovery"
-		keyRDNS                    = "rdns"
-	)
+	const target SchemaVersion = 6
+	const keyDiscovery = "client_discovery"
 
-	if raw, ok := conf[keyDiscovery]; !ok || raw == nil {
+	raw, ok := conf[keyDiscovery]
+	if !ok || raw == nil {
 		conf[SchemaVersionKey] = target
 
 		return nil
@@ -41,11 +40,17 @@ func (m *Migrator) migrateTo6(_ context.Context, conf yObj) (err error) {
 		return err
 	}
 
-	if _, ok := discovery[keyRDNS]; ok {
+	const keyRDNS = "rdns"
+	_, ok = discovery[keyRDNS]
+	if ok {
 		return fmt.Errorf("%s: %s: %w", keyDiscovery, keyRDNS, errors.ErrUnexpectedValue)
 	}
 
-	discovery[keyRDNS] = yObj{"enabled": false}
+	const keyEnabled = "enabled"
+	discovery[keyRDNS] = yObj{
+		keyEnabled: false,
+	}
+
 	conf[SchemaVersionKey] = target
 
 	return nil

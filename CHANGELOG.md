@@ -28,7 +28,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 In this release, the schema version has changed from 4 to 6.
 
-- The new object `rdns` has been added to the `client_discovery` object.  It has the only boolean `enabled` option, which defines, whether rDNS-based client discovery is enabled.  The default value is `false`.
+- The new `client_discovery.rdns.enabled` option enables rDNS-based client discovery.  It defaults to `false`.  When enabled, it requires the `private` upstream group for PTR lookups.
 
     ```yaml
     # Before:
@@ -89,6 +89,8 @@ In this release, the schema version has changed from 4 to 6.
             match:
             - discovered_mac: '00:11:22:33:44:55'
     ```
+
+To rollback those changes, remove `client_discovery`, replace or remove all `discovered_mac` and `discovered_hostname` match entries, and set the `schema_version` to `4`.
 
 ### Known issues
 

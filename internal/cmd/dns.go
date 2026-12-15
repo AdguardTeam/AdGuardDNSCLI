@@ -125,17 +125,21 @@ func (c *ipPortConfig) Validate() (err error) {
 	return validate.NotEmpty("address", c.Address)
 }
 
-// initDNSService creates and starts the DNS service.  All arguments except
-// rdnsConf must not be nil.
+// initDNSService creates and starts the DNS service.  All arguments must not be
+// nil.  conf must be valid.
 func initDNSService(
 	ctx context.Context,
-	c *dnsConfig,
+	conf *configuration,
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
-	macSrc client.MACSource,
-	rdnsConf *rdnsConfig,
 ) (err error) {
-	dnsConf, err := newDNSServiceConfig(ctx, c, baseLogger, svcHdlr, macSrc, rdnsConf)
+	macSrc, err := newMacSource(conf.ClientDiscovery)
+	if err != nil {
+		return fmt.Errorf("creating mac source: %w", err)
+	}
+
+	rdnsConf := newRDNSConfig(conf.ClientDiscovery)
+	dnsConf, err := newDNSServiceConfig(ctx, conf.DNS, baseLogger, svcHdlr, macSrc, rdnsConf)
 	if err != nil {
 		// Don't wrap the error, because it is informative enough as is.
 		return err
@@ -156,8 +160,34 @@ func initDNSService(
 	return nil
 }
 
-// newDNSServiceConfig builds a new DNS configuration.  c must be valid,
-// baseLogger, svcHdlr, and macSrc must not be nil.
+// newRDNSConfig returns appropriate rDNS configuration.  If rDNS configuration
+// is nil, it returns non-nil config with [defaultRDNSEnabled].
+func newRDNSConfig(conf *clientDiscoveryConfig) (rdnsConf *rdnsConfig) {
+	if conf != nil && conf.RDNS != nil {
+		return conf.RDNS
+	}
+
+	return &rdnsConfig{
+		Enabled: defaultRDNSEnabled,
+	}
+}
+
+// newMacSource creates a new MAC source based on the client discovery
+// configuration. If ARP is not enabled, it returns an empty MAC source.
+// If ARP is enabled, it currently returns an error since ARP-based MAC source
+// is not implemented.
+func newMacSource(conf *clientDiscoveryConfig) (src client.MACSource, err error) {
+	if conf == nil || conf.ARP == nil || !conf.ARP.Enabled {
+		return client.EmptyMACSource{}, nil
+	}
+
+	// TODO(m.kazantsev):  Remove this check once ARP-based MAC source is
+	// implemented in AGDNS-4776.
+	return nil, errors.ErrUnsupported
+}
+
+// newDNSServiceConfig builds a new DNS configuration.  All arguments must not
+// be nil.  c must be valid.
 func newDNSServiceConfig(
 	ctx context.Context,
 	c *dnsConfig,
