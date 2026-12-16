@@ -100,14 +100,9 @@ func (c *Cache) Refresh(ctx context.Context) (err error) {
 	// According to the documentation, some implementations of the
 	// [arp.Interface] may return a non-nil error together with a valid ARP
 	// table.
-	if err != nil {
-		c.logger.WarnContext(ctx, "error while getting arp table", slogutil.KeyError, err)
-
-		if table == nil {
-			// Do not wrap the error, because it is informative enough as is.
-			return err
-		}
-
+	if err != nil && table == nil {
+		// Do not wrap the error, because it is informative enough as is.
+		return err
 	}
 
 	c.updateTable(ctx, table)

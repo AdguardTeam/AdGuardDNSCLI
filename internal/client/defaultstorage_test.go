@@ -261,14 +261,15 @@ func TestDefaultStorage_Get_discoveredMAC(t *testing.T) {
 	})
 	servicetest.RequireRun(t, cs, testTimeout)
 
-	t.Run("resolve_once", func(t *testing.T) {
+	require.True(t, t.Run("resolve_once", func(t *testing.T) {
 		calls.Store(0)
 
-		c, ok := cs.Get(t.Context(), addr, testDomainCommon)
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+		c, ok := cs.Get(ctx, addr, testDomainCommon)
 		require.True(t, ok)
 		assert.Equal(t, custUpsConfMACDomain, c.Upstreams())
 		require.Equal(t, int32(1), calls.Load())
-	})
+	}))
 
 	runSearchesTests(t, cs, []testSearch{{
 		addr:   addr,

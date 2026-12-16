@@ -44,7 +44,7 @@ In this release, the schema version has changed from 4 to 5.
     # After:
     client_discovery:
       arp:
-        enabled: false
+        enabled: true
         refresh_interval: 1m
     # …
     schema_version: 5
@@ -344,11 +344,11 @@ See also the [v0.0.2 GitHub milestone][ms-v0.0.2].
 - Everything!
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...HEAD
-[v0.2.2]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...v0.2.2
+[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.3...HEAD
+[v0.2.3]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...v0.2.3
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...HEAD
+[v0.2.2]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...v0.2.2
 [v0.2.1]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.0...v0.2.1
 [v0.2.0]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.1.1...v0.2.0
 [v0.1.1]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.1.0...v0.1.1

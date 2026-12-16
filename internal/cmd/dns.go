@@ -137,9 +137,9 @@ func initDNSService(
 	c *dnsConfig,
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
-	clientDiscovery *clientDiscoveryConfig,
+	cliDisc *clientDiscoveryConfig,
 ) (err error) {
-	dnsConf, err := newDNSServiceConfig(ctx, c, baseLogger, svcHdlr, clientDiscovery)
+	dnsConf, err := newDNSServiceConfig(ctx, c, baseLogger, svcHdlr, cliDisc)
 	if err != nil {
 		// Don't wrap the error, because it is informative enough as is.
 		return err
@@ -167,7 +167,7 @@ func newDNSServiceConfig(
 	c *dnsConfig,
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
-	clientDiscovery *clientDiscoveryConfig,
+	cliDisc *clientDiscoveryConfig,
 ) (conf *dnssvc.Config, err error) {
 	boot, closers, err := newResolvers(c.Bootstrap, baseLogger)
 	if err != nil {
@@ -202,7 +202,7 @@ func newDNSServiceConfig(
 		macSrc       client.MACSource = client.EmptyMACSource{}
 		macRefresher service.Refresher
 	)
-	if clientDiscovery != nil && clientDiscovery.ARP != nil && clientDiscovery.ARP.Enabled {
+	if cliDisc != nil && cliDisc.ARP != nil && cliDisc.ARP.Enabled {
 		systemARP := arp.NewSystem(ctx, &arp.SystemConfig{
 			Logger: baseLogger.With(slogutil.KeyPrefix, "arp"),
 		})
@@ -212,10 +212,11 @@ func newDNSServiceConfig(
 			ARP:    systemARP,
 		})
 
-		// Refresh initially.  Do not log or return an error, as Refresh is
-		// best-effort and failure here should not prevent the service from
-		// starting.
-		_ = cache.Refresh(ctx)
+		// Refresh initially.
+		err = cache.Refresh(ctx)
+		if err != nil {
+			baseLogger.Warn("refreshing mac cache failed", slogutil.KeyError, err)
+		}
 
 		macSrc = cache
 		macRefresher = cache
@@ -225,7 +226,7 @@ func newDNSServiceConfig(
 		refreshWorker := service.NewRefreshWorker(&service.RefreshWorkerConfig{
 			Refresher: macRefresher,
 			Schedule: timeutil.NewConstSchedule(
-				time.Duration(clientDiscovery.ARP.RefreshInterval),
+				time.Duration(cliDisc.ARP.RefreshInterval),
 			),
 			ErrorHandler: service.NewSlogErrorHandler(
 				baseLogger.With(slogutil.KeyPrefix, "macdb"),
