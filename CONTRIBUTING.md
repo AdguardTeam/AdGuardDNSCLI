@@ -1,56 +1,82 @@
-# Contributing to AdGuard DNS CLI
+# Contributing
 
-If you want to contribute to AdGuard DNS CLI by filing or commenting on an issue or opening a pull request, please follow the instructions below.
+This guide covers three ways to contribute: open an issue, comment on an existing issue, or open a pull request.
 
-## General recommendations
+## <a href="#scope" id="scope" name="scope">Scope</a>
 
-Please don’t:
+AdGuard DNS CLI is a cross-platform lightweight DNS client for [AdGuard DNS].  It runs a local DNS server as a system service and forwards DNS queries to the upstream servers configured by the operator.  It is not a filtering engine: filtering rules are applied by the upstream DNS service.
 
-- post comments like “+1” or “this”. Use the :+1: reaction on the issue instead, as this allows us to actually see the level of support for issues;
-- file issues about a particular filtering-rule list misbehaving. These are tracked through the [separate form for filtering issues][form];
-- send or request updates to filtering-rule lists, such as the ones for the Blocked Services feature or the list of approved filtering-rule lists. We update them from the [separate repository][hostlist] once before each Beta and Release build.
+Problems with the contents of a filter list are out of scope: report them through [the report form][form].  Send requests for blocked services and approved filter lists to the [Host Lists Registry][hostlist].
 
-Please do:
+Exposing the listening addresses to a network means that other devices can send DNS queries to the client, so securing the host and the configuration is the operator’s responsibility.
 
-- follow the template instructions and provide data for reproducing issues;
-- write the title of your issue or pull request in English. Any language is fine in the body, but it is important to keep the title in English to make it easier for people and bots to look up duplicated issues.
+> [!IMPORTANT]
+> If you believe you have found a security vulnerability, please don’t open a public issue for it.  See [SECURITY.md][security] for how to report it privately.
 
-[form]:     https://reports.adguard.com/en/new_issue.html
-[hostlist]: https://github.com/AdguardTeam/HostlistsRegistry
+[AdGuard DNS]: https://adguard-dns.io
+[form]:        https://reports.adguard.com/en/new_issue.html
+[hostlist]:    https://github.com/AdguardTeam/HostlistsRegistry
+[security]:    SECURITY.md
 
-## Issues
+## <a href="#general" id="general" name="general">General recommendations</a>
 
-### Search first
+- **React with :+1: on the issue instead of posting “+1” or “this”.**  We count reactions to see how much support an issue has.
 
-<!--
-    TODO(a.garipov): Add more precise links to KB.
--->
+- **Follow the templates.**  They ask for the data we need to reproduce a problem or implement a feature.
 
-Please make sure that the issue is not a duplicate or a question. If it’s a duplicate, please react to the original issue with a thumbs up. If it’s a question, please look through our [Knowledge Base][kb] and, if you haven’t found the answer, post it to the GitHub [Discussions] page.
+- **Write the title of your issue or pull request in English.**  An English title helps people and bots find duplicates.  The body can be in any language.
 
-[Discussions]: https://github.com/AdguardTeam/AdGuardDNS/discussions/categories/q-a
+## <a href="#issues" id="issues" name="issues">Issues</a>
+
+### <a href="#issues-search" id="issues-search" name="issues-search">Step 1. Search first</a>
+
+**Search the existing issues first: your problem may already be reported.**  If you find it, react with :+1: to that issue instead of opening a new one.
+
+If you have a question, look through the [Knowledge Base][kb] first.  If you do not find the answer there, ask in [Discussions] instead of opening an issue.
+
+[Discussions]: https://github.com/AdguardTeam/AdGuardDNSCLI/discussions/categories/q-a
 [kb]:          https://adguard-dns.io/kb/
 
-### Follow the issue template
+### <a href="#issues-tmpl" id="issues-tmpl" name="issues-tmpl">Step 2. Use the templates</a>
 
-Developers need to be able to reproduce the faulty behavior in order to fix an issue, so please make sure that you follow the instructions in the issue template carefully.
+To fix a problem, we first need to reproduce it.  The issue template asks for the data that lets us do that.  Do not ignore it.
 
-## Pull requests
+> [!NOTE]
+> We may close issues that do not include the data needed to reproduce the problem.
 
-### Discuss your changes first
+### <a href="#issues-review" id="issues-review" name="issues-review">Step 3. Review before submitting</a>
 
-Please discuss your changes by opening an issue. The maintainers should evaluate your proposal, and it’s generally better if that’s done before any code is written. Due to a recent increase in low-effort and AI-generated ("vibe-coded") pull requests, we're not able to review contributions that weren't discussed beforehand.
+Check that the title is in English and the report has all the necessary information the template asks for.
 
-Pull requests that implement changes not previously discussed with the maintainers in an issue may be closed without a detailed review - this isn't a judgement on the contribution itself, we simply don't have the capacity to review unsolicited large changes line by line. If this becomes a repeated pattern from the same contributor, we may need to limit their ability to open issues or pull requests here.
+## <a href="#pr" id="pr" name="pr">Pull requests</a>
 
-### Review your changes for style
+### <a href="#pr-search" id="pr-search" name="pr-search">Step 1. Search first</a>
 
-We have a set of [code guidelines][hacking] that we expect the code to follow. Please make sure you follow it.
+Search the existing issues and pull requests first.  Other contributors may already be working on the same change, and maintainers may have rejected a similar one before.
 
-[hacking]: https://github.com/AdguardTeam/CodeGuidelines/blob/master/Go/Go.md
+### <a href="#pr-issue" id="pr-issue" name="pr-issue">Step 2. Create an issue to discuss your change</a>
 
-### Test your changes
+Wait for a maintainer to approve the change before you write code.  We review only the changes we have agreed on in advance, so you do not spend time on work we cannot use.
 
-Make sure that it passes linters and tests by running `make go-check`.
+Because of a recent increase in low-effort and AI-generated (“vibe-coded”) pull requests, we cannot review contributions that were not discussed first.
 
-Additionally, a manual test is often required. While we’re constantly working on improving our test suites, they’re still not as good as we’d like them to be.
+> [!IMPORTANT]
+> We may close a pull request without a detailed review if we did not agree on the change in an issue first, or if it falls outside the scope above.
+>
+> If the same person keeps sending changes without discussing them first, we may limit their open pull requests or block them from opening issues and pull requests in our repositories.
+
+### <a href="#pr-tmpl" id="pr-tmpl" name="pr-tmpl">Step 3. Use the template and the code guidelines</a>
+
+The pull request template asks for a link to the issue where your change was approved (`Closes #NNNN.`) and a short description of how the change works.  We also have a set of [code guidelines][hacking] that we expect the code to follow.  Please make sure you follow them.
+
+[hacking]: https://github.com/AdguardTeam/CodeGuidelines
+
+### <a href="#pr-review" id="pr-review" name="pr-review">Step 4. Check code style and tests</a>
+
+Make sure that the code passes linters and tests by running `make go-check`.  A bug fix or a new behavior should come with a test that fails without the change.
+
+For the local development setup, see [Developing and contributing][dev] in README.  Run `make init` once to install the Git hooks, and `make go-deps` to install the tools and dependencies.
+
+A manual test is often required.  We continue to improve our test suites, but they do not cover everything yet.  For DNS behavior, a `dig` or `nslookup` command that shows the difference between the old and the new behavior helps.
+
+[dev]: README.md#dev
