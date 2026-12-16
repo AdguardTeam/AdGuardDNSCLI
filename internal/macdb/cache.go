@@ -106,7 +106,7 @@ func (c *Cache) Refresh(ctx context.Context) (err error) {
 			return err
 		}
 
-		c.logger.DebugContext(ctx, "error while retrieving arp table", slogutil.KeyError, err)
+		c.logger.WarnContext(ctx, "error while retrieving arp table", slogutil.KeyError, err)
 	}
 
 	c.updateTable(ctx, table)

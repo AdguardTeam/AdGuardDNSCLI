@@ -10,7 +10,7 @@ import (
 )
 
 // migrateTo5 migrates the configuration from version 4 to version 5.  It adds
-// the client_discovery object with the ARP sub-object set to disabled:
+// the client_discovery object with the ARP sub-object set to enabled:
 //
 // # Before:
 //

@@ -130,8 +130,8 @@ func (c *ipPortConfig) Validate() (err error) {
 	return validate.NotEmpty("address", c.Address)
 }
 
-// initDNSService creates and starts the DNS service.  c, baseLogger, svcHdlr,
-// and cliDisc must not be nil.
+// initDNSService creates and starts the DNS service.  c, baseLogger, and
+// svcHdlr must not be nil.
 func initDNSService(
 	ctx context.Context,
 	c *dnsConfig,
@@ -161,7 +161,7 @@ func initDNSService(
 }
 
 // newDNSServiceConfig builds a new DNS configuration.  c must be valid,
-// baseLogger, svcHdlr, and cliDisc must not be nil.
+// baseLogger, and svcHdlr  must not be nil.
 func newDNSServiceConfig(
 	ctx context.Context,
 	c *dnsConfig,
