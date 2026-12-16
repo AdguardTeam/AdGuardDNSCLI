@@ -201,6 +201,8 @@ func (c *configuration) Validate() (err error) {
 		errs = validate.Append(errs, v.Key, v.Value)
 	}
 
+	// TODO(f.setrakov): Use validation wrappers to pass already validated
+	// settings to validators that depend on them.
 	if c.DNS == nil || c.DNS.Upstream == nil {
 		return errors.Join(errs...)
 	}
@@ -208,8 +210,10 @@ func (c *configuration) Validate() (err error) {
 	arpEnabled := c.isARPEnabled()
 	rdnsEnabled := c.isRDNSEnabled()
 	if rdnsEnabled && c.DNS.Upstream.Groups[agdc.UpstreamGroupNamePrivate] == nil {
-		const errMsg = "client_discovery: rdns: dns.upstream.groups.private must be set"
-		errs = append(errs, errors.Error(errMsg))
+		const errNoPrivate errors.Error = "client_discovery: rdns: " +
+			"dns.upstream.groups.private must be set"
+
+		errs = append(errs, errNoPrivate)
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(c.DNS.Upstream.Groups)) {

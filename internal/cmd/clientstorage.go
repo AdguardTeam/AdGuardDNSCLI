@@ -5,7 +5,6 @@ import (
 	"maps"
 	"net/netip"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdcnet"
@@ -228,7 +227,7 @@ func (u hostnameStaticUpstreamConfigs) newHostnameStaticClients(
 ) (clients hostnameStaticClients) {
 	clients = make(hostnameStaticClients, len(u))
 
-	for _, hostname := range slices.SortedFunc(maps.Keys(u), strings.Compare) {
+	for _, hostname := range slices.Sorted(maps.Keys(u)) {
 		for _, domain := range slices.Sorted(maps.Keys(u[hostname])) {
 			clients.addHostnameStaticClient(hostname, domain, u[hostname][domain], c)
 		}

@@ -13,9 +13,9 @@ import (
 //
 // # Before:
 //
-//	schema_version: 5
 //	client_discovery:
 //	    # …
+//	schema_version: 5
 //
 // # After:
 //

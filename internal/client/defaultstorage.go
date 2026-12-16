@@ -196,26 +196,27 @@ func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage) {
 
 // newIPStaticClients creates and returns the IP-based static clients from given
 // static.
-func newIPStaticClients(static map[netip.Prefix]StaticClientConfig) (staticCls []*storedClient) {
+func newIPStaticClients(static map[netip.Prefix]StaticClientConfig) (staticCli []*storedClient) {
 	// Use the number of configured static prefixes as the initial capacity of
 	// the clients slice, as it is a good enough estimate for the initial
 	// capacity.
-	staticCls = make([]*storedClient, 0, len(static))
+	staticCli = make([]*storedClient, 0, len(static))
 
 	for prefix, conf := range static {
 		for domain, client := range conf {
-			cl := &storedClient{
+			cli := &storedClient{
 				client: client,
 				prefix: prefix,
 				domain: domain,
 			}
 
-			staticCls = append(staticCls, cl)
+			staticCli = append(staticCli, cli)
 		}
 	}
-	slices.SortStableFunc(staticCls, (*storedClient).compare)
 
-	return staticCls
+	slices.SortStableFunc(staticCli, (*storedClient).compare)
+
+	return staticCli
 }
 
 // newStaticClients creates and returns the static clients based on the provided
@@ -224,26 +225,26 @@ func newIPStaticClients(static map[netip.Prefix]StaticClientConfig) (staticCls [
 // TODO(f.setrakov): DRY with [newIPStaticClients].
 func newStaticClients[T comparable](
 	static map[T]StaticClientConfig,
-) (staticCls map[T][]*storedClient) {
-	staticCls = make(map[T][]*storedClient)
+) (staticCli map[T][]*storedClient) {
+	staticCli = make(map[T][]*storedClient, len(static))
 	for key, conf := range static {
 		storedClients := make([]*storedClient, 0, len(conf))
 
 		for domain, client := range conf {
-			cl := &storedClient{
+			cli := &storedClient{
 				client: client,
 				domain: domain,
 			}
 
-			storedClients = append(storedClients, cl)
+			storedClients = append(storedClients, cli)
 		}
 
 		slices.SortStableFunc(storedClients, (*storedClient).compare)
 
-		staticCls[key] = storedClients
+		staticCli[key] = storedClients
 	}
 
-	return staticCls
+	return staticCli
 }
 
 // type check
@@ -291,7 +292,7 @@ func (d *DefaultStorage) Get(
 
 	l.DebugContext(ctx, "no static client found")
 
-	c = d.matchHostnameStatic(ctx, addr, questionDomain, l)
+	c = d.matchHostnameStatic(ctx, l, addr, questionDomain)
 	if c != nil {
 		return c, true
 	}
@@ -309,9 +310,9 @@ func (d *DefaultStorage) Get(
 // lookup fails.  l must not be nil.
 func (d *DefaultStorage) matchHostnameStatic(
 	ctx context.Context,
+	l *slog.Logger,
 	addr netip.Addr,
 	questionDomain string,
-	l *slog.Logger,
 ) (c Client) {
 	if len(d.hostnameStatic) == 0 {
 		return nil
@@ -409,7 +410,7 @@ func (d *DefaultStorage) closeHostnameStatic(orig []error) (res []error) {
 	res = orig
 
 	var err error
-	for _, hostname := range slices.SortedFunc(maps.Keys(d.hostnameStatic), strings.Compare) {
+	for _, hostname := range slices.Sorted(maps.Keys(d.hostnameStatic)) {
 		for _, c := range d.hostnameStatic[hostname] {
 			err = c.client.Upstreams().Close()
 			if err != nil {
@@ -828,9 +829,9 @@ func findStaticClient[T comparable](
 	staticClients map[T][]*storedClient,
 	domain string,
 ) (client Client) {
-	for _, cl := range staticClients[key] {
-		if matchesDomain(domain, cl.domain) {
-			return cl.client
+	for _, cli := range staticClients[key] {
+		if matchesDomain(domain, cli.domain) {
+			return cli.client
 		}
 	}
 

@@ -259,25 +259,28 @@ func TestDefaultStorage_Get_discoveredHostname(t *testing.T) {
 	}}
 
 	for _, tc := range testCases {
+		onLookupPTR := func(_ context.Context, _ netip.Addr) (ptrs []*agdcnet.PTR, err error) {
+			return tc.ptrs, nil
+		}
+		resolver := &testRDNSResolver{
+			onLookupPTR: onLookupPTR,
+		}
+
+		cs := client.NewDefaultStorage(&client.DefaultStorageConfig{
+			Logger:              testLogger,
+			Clock:               timeutil.SystemClock{},
+			UpstreamConstructor: client.DefaultUpstreamConstructor{},
+			RDNSResolver:        resolver,
+			DiscoveredHostnames: discoveredHostnames,
+			Static:              tc.staticConf,
+		})
+
+		// Shutdown closes upstreams, which are shared among subtests, so run it
+		// in the end of the main test.
+		servicetest.RequireRun(t, cs, testTimeout)
+
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-
-			onLookupPTR := func(_ context.Context, _ netip.Addr) (ptrs []*agdcnet.PTR, err error) {
-				return tc.ptrs, nil
-			}
-			resolver := &testRDNSResolver{
-				onLookupPTR: onLookupPTR,
-			}
-
-			cs := client.NewDefaultStorage(&client.DefaultStorageConfig{
-				Logger:              testLogger,
-				Clock:               timeutil.SystemClock{},
-				UpstreamConstructor: client.DefaultUpstreamConstructor{},
-				RDNSResolver:        resolver,
-				DiscoveredHostnames: discoveredHostnames,
-				Static:              tc.staticConf,
-			})
-			servicetest.RequireRun(t, cs, testTimeout)
 
 			ctx := testutil.ContextWithTimeout(t, testTimeout)
 			got, ok := cs.Get(ctx, addr, testDomainCommon)
