@@ -131,7 +131,7 @@ func (c *ipPortConfig) Validate() (err error) {
 }
 
 // initDNSService creates and starts the DNS service.  c, baseLogger, svcHdlr,
-// and clientDiscovery must not be nil.
+// and cliDisc must not be nil.
 func initDNSService(
 	ctx context.Context,
 	c *dnsConfig,
@@ -161,7 +161,7 @@ func initDNSService(
 }
 
 // newDNSServiceConfig builds a new DNS configuration.  c must be valid,
-// baseLogger, svcHdlr, and clientDiscovery must not be nil.
+// baseLogger, svcHdlr, and cliDisc must not be nil.
 func newDNSServiceConfig(
 	ctx context.Context,
 	c *dnsConfig,

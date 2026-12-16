@@ -183,6 +183,7 @@ func TestDefaultStorage_Get_static(t *testing.T) {
 			Clock:               timeutil.SystemClock{},
 			UpstreamConstructor: client.DefaultUpstreamConstructor{},
 			Static:              tc.static,
+			HumanIDSource:       client.EmptyHumanIDSource{},
 		})
 
 		// Shutdown closes upstreams, which are shared among subtests, so run it
@@ -258,6 +259,7 @@ func TestDefaultStorage_Get_discoveredMAC(t *testing.T) {
 		Static:              static,
 		DiscoveredMAC:       discoveredMAC,
 		MACSource:           src,
+		HumanIDSource:       client.EmptyHumanIDSource{},
 	})
 	servicetest.RequireRun(t, cs, testTimeout)
 

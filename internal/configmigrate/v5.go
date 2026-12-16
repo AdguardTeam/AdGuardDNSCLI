@@ -20,7 +20,7 @@ import (
 //
 //	client_discovery:
 //	    arp:
-//	        enabled: false
+//	        enabled: true
 //	        refresh_interval: 1m
 //	schema_version: 5
 func (m *Migrator) migrateTo5(ctx context.Context, conf yObj) (err error) {
