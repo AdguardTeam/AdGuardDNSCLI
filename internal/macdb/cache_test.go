@@ -9,6 +9,7 @@ import (
 
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdcnet"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/macdb"
+	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/netutil/arp"
@@ -30,8 +31,7 @@ const testTimeout = 1 * time.Second
 func TestCache_Refresh(t *testing.T) {
 	t.Parallel()
 
-	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testMAC)
-	require.NoError(t, err)
+	wantMAC := errors.Must(agdcnet.NewMACFromHardwareAddr(testMAC))
 
 	neighbor := &arp.Neighbor{
 		IP:  testAddr,
@@ -45,15 +45,14 @@ func TestCache_Refresh(t *testing.T) {
 	c := newTestMACDB(t, &macdb.CacheConfig{ARP: static})
 
 	ctx := testutil.ContextWithTimeout(t, testTimeout)
-	err = c.Refresh(ctx)
+	err := c.Refresh(ctx)
 	require.NoError(t, err)
 
 	mac := c.MAC(ctx, testAddr)
 	require.Equal(t, wantMAC, mac)
 
 	neighbor.MAC = testMAC2
-	wantMAC, err = agdcnet.NewMACFromHardwareAddr(testMAC2)
-	require.NoError(t, err)
+	wantMAC = errors.Must(agdcnet.NewMACFromHardwareAddr(testMAC2))
 
 	err = c.Refresh(ctx)
 	require.NoError(t, err)
@@ -67,11 +66,8 @@ func TestCache_Refresh(t *testing.T) {
 func TestCache_MAC(t *testing.T) {
 	t.Parallel()
 
-	wantMAC, err := agdcnet.NewMACFromHardwareAddr(testMAC)
-	require.NoError(t, err)
-
-	wantMAC2, err := agdcnet.NewMACFromHardwareAddr(testMAC2)
-	require.NoError(t, err)
+	wantMAC := errors.Must(agdcnet.NewMACFromHardwareAddr(testMAC))
+	wantMAC2 := errors.Must(agdcnet.NewMACFromHardwareAddr(testMAC2))
 
 	addr2 := testAddr.Next()
 
@@ -91,7 +87,7 @@ func TestCache_MAC(t *testing.T) {
 	c := newTestMACDB(t, &macdb.CacheConfig{ARP: static})
 
 	ctx := testutil.ContextWithTimeout(t, testTimeout)
-	err = c.Refresh(ctx)
+	err := c.Refresh(ctx)
 	require.NoError(t, err)
 
 	testCases := []struct {
