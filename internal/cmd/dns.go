@@ -198,33 +198,16 @@ func newDNSServiceConfig(
 		return nil, fmt.Errorf("classifying upstreams: %w", err)
 	}
 
-	var (
-		macSrc       client.MACSource = client.EmptyMACSource{}
-		macRefresher service.Refresher
-	)
-	if cliDisc != nil && cliDisc.ARP != nil && cliDisc.ARP.Enabled {
-		systemARP := arp.NewSystem(ctx, &arp.SystemConfig{
-			Logger: baseLogger.With(slogutil.KeyPrefix, "arp"),
-		})
+	var macSrc client.MACSource = client.EmptyMACSource{}
 
-		cache := macdb.NewCache(&macdb.CacheConfig{
-			Logger: baseLogger.With(slogutil.KeyPrefix, "macdb"),
-			ARP:    systemARP,
-		})
-
-		// Refresh initially.
-		err = cache.Refresh(ctx)
-		if err != nil {
-			baseLogger.Warn("refreshing mac cache failed", slogutil.KeyError, err)
-		}
-
-		macSrc = cache
-		macRefresher = cache
+	macCache := newMACCache(ctx, baseLogger, cliDisc)
+	if macCache != nil {
+		macSrc = macCache
 	}
 
-	if macRefresher != nil {
+	if macCache != nil {
 		refreshWorker := service.NewRefreshWorker(&service.RefreshWorkerConfig{
-			Refresher: macRefresher,
+			Refresher: macCache,
 			Schedule: timeutil.NewConstSchedule(
 				time.Duration(cliDisc.ARP.RefreshInterval),
 			),
@@ -263,4 +246,33 @@ func newDNSServiceConfig(
 	dnsConf := c.toInternal(baseLogger, cs, generalUps, privateUps, boot)
 
 	return dnsConf, nil
+}
+
+// newMACCache creates a new MAC cache if ARP discovery is enabled and initially
+// refreshes it.  l must not be nil.
+func newMACCache(
+	ctx context.Context,
+	l *slog.Logger,
+	cliDisc *clientDiscoveryConfig,
+) (c *macdb.Cache) {
+	if cliDisc == nil || cliDisc.ARP == nil || !cliDisc.ARP.Enabled {
+		return nil
+	}
+
+	systemARP := arp.NewSystem(ctx, &arp.SystemConfig{
+		Logger: l.With(slogutil.KeyPrefix, "arp"),
+	})
+
+	c = macdb.NewCache(&macdb.CacheConfig{
+		Logger: l.With(slogutil.KeyPrefix, "macdb"),
+		ARP:    systemARP,
+	})
+
+	// Refresh initially.
+	err := c.Refresh(ctx)
+	if err != nil {
+		l.Warn("refreshing mac cache failed", slogutil.KeyError, err)
+	}
+
+	return c
 }
