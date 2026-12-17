@@ -5,15 +5,20 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"time"
 
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/client"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/dnssvc"
+	"github.com/AdguardTeam/AdGuardDNSCLI/internal/macdb"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/dnsproxy/upstream"
 	"github.com/AdguardTeam/golibs/container"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/netutil/arp"
+	"github.com/AdguardTeam/golibs/service"
+	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
 )
 
@@ -125,16 +130,16 @@ func (c *ipPortConfig) Validate() (err error) {
 	return validate.NotEmpty("address", c.Address)
 }
 
-// initDNSService creates and starts the DNS service.  c, baseLogger, svcHdlr,
-// and macSrc must not be nil.
+// initDNSService creates and starts the DNS service.  c, baseLogger, and
+// svcHdlr must not be nil.
 func initDNSService(
 	ctx context.Context,
 	c *dnsConfig,
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
-	macSrc client.MACSource,
+	cliDisc *clientDiscoveryConfig,
 ) (err error) {
-	dnsConf, err := newDNSServiceConfig(ctx, c, baseLogger, svcHdlr, macSrc)
+	dnsConf, err := newDNSServiceConfig(ctx, c, baseLogger, svcHdlr, cliDisc)
 	if err != nil {
 		// Don't wrap the error, because it is informative enough as is.
 		return err
@@ -156,13 +161,13 @@ func initDNSService(
 }
 
 // newDNSServiceConfig builds a new DNS configuration.  c must be valid,
-// baseLogger, svcHdlr, and macSrc must not be nil.
+// baseLogger, and svcHdlr  must not be nil.
 func newDNSServiceConfig(
 	ctx context.Context,
 	c *dnsConfig,
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
-	macSrc client.MACSource,
+	cliDisc *clientDiscoveryConfig,
 ) (conf *dnssvc.Config, err error) {
 	boot, closers, err := newResolvers(c.Bootstrap, baseLogger)
 	if err != nil {
@@ -193,6 +198,34 @@ func newDNSServiceConfig(
 		return nil, fmt.Errorf("classifying upstreams: %w", err)
 	}
 
+	var macSrc client.MACSource = client.EmptyMACSource{}
+
+	macCache := newMACCache(ctx, baseLogger, cliDisc)
+	if macCache != nil {
+		macSrc = macCache
+	}
+
+	if macCache != nil {
+		refreshWorker := service.NewRefreshWorker(&service.RefreshWorkerConfig{
+			Refresher: macCache,
+			Schedule: timeutil.NewConstSchedule(
+				time.Duration(cliDisc.ARP.RefreshInterval),
+			),
+			ErrorHandler: service.NewSlogErrorHandler(
+				baseLogger.With(slogutil.KeyPrefix, "macdb"),
+				slog.LevelWarn,
+				"refreshing mac cache",
+			),
+		})
+
+		err = refreshWorker.Start(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("starting refresh worker: %w", err)
+		}
+
+		svcHdlr.add(refreshWorker)
+	}
+
 	cs := newClientStorage(
 		baseLogger,
 		privateUps,
@@ -213,4 +246,33 @@ func newDNSServiceConfig(
 	dnsConf := c.toInternal(baseLogger, cs, generalUps, privateUps, boot)
 
 	return dnsConf, nil
+}
+
+// newMACCache creates a new MAC cache if ARP discovery is enabled and initially
+// refreshes it.  l must not be nil.
+func newMACCache(
+	ctx context.Context,
+	l *slog.Logger,
+	cliDisc *clientDiscoveryConfig,
+) (c *macdb.Cache) {
+	if cliDisc == nil || cliDisc.ARP == nil || !cliDisc.ARP.Enabled {
+		return nil
+	}
+
+	systemARP := arp.NewSystem(ctx, &arp.SystemConfig{
+		Logger: l.With(slogutil.KeyPrefix, "arp"),
+	})
+
+	c = macdb.NewCache(&macdb.CacheConfig{
+		Logger: l.With(slogutil.KeyPrefix, "macdb"),
+		ARP:    systemARP,
+	})
+
+	// Refresh initially.
+	err := c.Refresh(ctx)
+	if err != nil {
+		l.Warn("refreshing mac cache failed", slogutil.KeyError, err)
+	}
+
+	return c
 }

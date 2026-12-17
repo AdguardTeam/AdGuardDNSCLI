@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/netip"
 	"net/url"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardDNSCLI/internal/agdcnet"
 	"github.com/AdguardTeam/AdGuardDNSCLI/internal/client"
 	"github.com/AdguardTeam/dnsproxy/dnsproxytest"
 	"github.com/AdguardTeam/dnsproxy/proxy"
@@ -180,6 +183,7 @@ func TestDefaultStorage_Get_static(t *testing.T) {
 			Clock:               timeutil.SystemClock{},
 			UpstreamConstructor: client.DefaultUpstreamConstructor{},
 			Static:              tc.static,
+			HumanIDSource:       client.EmptyHumanIDSource{},
 		})
 
 		// Shutdown closes upstreams, which are shared among subtests, so run it
@@ -192,6 +196,108 @@ func TestDefaultStorage_Get_static(t *testing.T) {
 			runSearchesTests(t, cs, tc.searches)
 		})
 	}
+}
+
+func TestDefaultStorage_Get_discoveredMAC(t *testing.T) {
+	t.Parallel()
+
+	const (
+		upstreamURLIPDomain = "https://dns1.example/dns-query"
+		upstreamURLAnother  = "tls://dns2.example/dns-query"
+		upstreamURLDomain   = "quic://dns2.example"
+		upstreamURLExample  = "https://dns3.example/dns-query"
+	)
+
+	mac := errors.Must(agdcnet.NewMACFromHardwareAddr(
+		net.HardwareAddr{0x00, 0x01, 0x02, 0x03, 0x04, 0x05},
+	))
+
+	addr := netip.MustParseAddr("192.0.2.1")
+	pref := netip.PrefixFrom(addr, 24)
+
+	addrOther := addr.Next()
+	require.True(t, pref.Contains(addrOther))
+
+	custUpsConfDefault := newTestStaticClientConf(t, testUpstreamURL)
+	custUpsConfIPDomain := newTestStaticClientConf(t, upstreamURLIPDomain)
+	custUpsConfMAC := newTestStaticClientConf(t, upstreamURLAnother)
+	custUpsConfMACExample := newTestStaticClientConf(t, upstreamURLExample)
+	custUpsConfMACDomain := newTestStaticClientConf(t, upstreamURLDomain)
+
+	static := map[netip.Prefix]client.StaticClientConfig{
+		pref: {
+			"":               client.NewStaticClient(custUpsConfDefault),
+			testDomainCommon: client.NewStaticClient(custUpsConfIPDomain),
+		},
+	}
+
+	discoveredMAC := map[agdcnet.MAC]client.StaticClientConfig{
+		mac: {
+			"":               client.NewStaticClient(custUpsConfMAC),
+			"example":        client.NewStaticClient(custUpsConfMACExample),
+			testDomainCommon: client.NewStaticClient(custUpsConfMACDomain),
+		},
+	}
+
+	var calls atomic.Int32
+	src := &testMACSource{
+		onMAC: func(_ context.Context, a netip.Addr) (m agdcnet.MAC) {
+			calls.Add(1)
+
+			if a == addr {
+				return mac
+			}
+
+			return agdcnet.MAC{}
+		},
+	}
+
+	cs := client.NewDefaultStorage(&client.DefaultStorageConfig{
+		Logger:              testLogger,
+		Clock:               timeutil.SystemClock{},
+		UpstreamConstructor: client.DefaultUpstreamConstructor{},
+		Static:              static,
+		DiscoveredMAC:       discoveredMAC,
+		MACSource:           src,
+		HumanIDSource:       client.EmptyHumanIDSource{},
+	})
+	servicetest.RequireRun(t, cs, testTimeout)
+
+	require.True(t, t.Run("resolve_once", func(t *testing.T) {
+		calls.Store(0)
+
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+		c, ok := cs.Get(ctx, addr, testDomainCommon)
+		require.True(t, ok)
+		assert.Equal(t, custUpsConfMACDomain, c.Upstreams())
+		require.Equal(t, int32(1), calls.Load())
+	}))
+
+	runSearchesTests(t, cs, []testSearch{{
+		addr:   addr,
+		domain: testDomainCommon,
+		want:   custUpsConfMACDomain,
+	}, {
+		addr:   addr,
+		domain: testDomainSub,
+		want:   custUpsConfMACDomain,
+	}, {
+		addr:   addr,
+		domain: testDomainOther,
+		want:   custUpsConfMACExample,
+	}, {
+		addr:   addr,
+		domain: testDomainUnmatched,
+		want:   custUpsConfMAC,
+	}, {
+		addr:   addrOther,
+		domain: testDomainCommon,
+		want:   custUpsConfIPDomain,
+	}, {
+		addr:   addrOther,
+		domain: testDomainUnmatched,
+		want:   custUpsConfDefault,
+	}})
 }
 
 func TestDefaultStorage_Get_autodevice(t *testing.T) {

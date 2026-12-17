@@ -22,7 +22,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Added
 
-- The client storage now supports identification of clients by their MAC addresses in addition to their IP prefixes.  This is a preparatory change for the ARP-based client discovery.
+- The client storage now supports identification of clients by their MAC addresses in addition to their IP prefixes.
 
 - The new `discovered_mac` field of the `dns.upstream.groups.*.match` entries allows choosing an upstream group by the client's MAC address.  A match entry must not contain both `client` and `discovered_mac`.
 
@@ -32,7 +32,7 @@ In this release, the schema version has changed from 4 to 5.
 
 - The new object `client_discovery` has been added.  It contains the `arp` object with the following settings:
 
-    - `enabled` — whether the ARP-based client discovery is enabled.  The default value is `false`.
+    - `enabled` — whether the ARP-based client discovery is enabled.  The default value is `true`.
 
     - `refresh_interval` — the interval at which the ARP table is refreshed to detect new clients.  The default value is `1m`.
 
@@ -44,7 +44,7 @@ In this release, the schema version has changed from 4 to 5.
     # After:
     client_discovery:
       arp:
-        enabled: false
+        enabled: true
         refresh_interval: 1m
     # …
     schema_version: 5
@@ -60,12 +60,6 @@ In this release, the schema version has changed from 4 to 5.
             match:
             - discovered_mac: '00:11:22:33:44:55'
     ```
-
-### Known issues
-
-- The ARP-based client discovery is not implemented yet.  Do not set `client_discovery.arp.enabled` to `true`, because the server will fail to start with the `creating mac source: unsupported operation` error.
-
-- The `discovered_mac` match field cannot be used yet, since it requires the ARP-based client discovery to be enabled.  Setting `discovered_mac` while `client_discovery.arp.enabled` is `false` leads to a configuration validation error.
 
 [go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
 
@@ -350,11 +344,12 @@ See also the [v0.0.2 GitHub milestone][ms-v0.0.2].
 - Everything!
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...HEAD
-[v0.2.2]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...v0.2.2
+[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.3...HEAD
+[v0.2.3]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...v0.2.3
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...HEAD
+[v0.2.2]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...v0.2.2
 [v0.2.1]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.0...v0.2.1
 [v0.2.0]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.1.1...v0.2.0
 [v0.1.1]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.1.0...v0.1.1

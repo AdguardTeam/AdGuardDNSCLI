@@ -97,7 +97,7 @@ const (
 const (
 	// defaultARPEnabled is the default value for the ARP-based client discovery
 	// to be enabled.
-	defaultARPEnabled = false
+	defaultARPEnabled = true
 
 	// defaultARPRefreshInterval is the default interval to refresh the ARP
 	// cache.

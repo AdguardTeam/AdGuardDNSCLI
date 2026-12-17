@@ -10,7 +10,7 @@ import (
 )
 
 // migrateTo5 migrates the configuration from version 4 to version 5.  It adds
-// the client_discovery object with the ARP sub-object set to disabled:
+// the client_discovery object with the ARP sub-object set to enabled:
 //
 // # Before:
 //
@@ -20,7 +20,7 @@ import (
 //
 //	client_discovery:
 //	    arp:
-//	        enabled: false
+//	        enabled: true
 //	        refresh_interval: 1m
 //	schema_version: 5
 func (m *Migrator) migrateTo5(ctx context.Context, conf yObj) (err error) {
@@ -36,7 +36,7 @@ func (m *Migrator) migrateTo5(ctx context.Context, conf yObj) (err error) {
 
 	conf[key] = yObj{
 		"arp": yObj{
-			"enabled":          false,
+			"enabled":          true,
 			"refresh_interval": timeutil.Duration(time.Minute).String(),
 		},
 	}
