@@ -133,7 +133,7 @@ func initDNSService(
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
 ) (err error) {
-	macSrc, err := newMacSource(conf.ClientDiscovery)
+	macSrc, err := newMACSource(conf.ClientDiscovery)
 	if err != nil {
 		return fmt.Errorf("creating mac source: %w", err)
 	}
@@ -172,11 +172,11 @@ func newRDNSConfig(conf *clientDiscoveryConfig) (rdnsConf *rdnsConfig) {
 	}
 }
 
-// newMacSource creates a new MAC source based on the client discovery
-// configuration. If ARP is not enabled, it returns an empty MAC source.
-// If ARP is enabled, it currently returns an error since ARP-based MAC source
-// is not implemented.
-func newMacSource(conf *clientDiscoveryConfig) (src client.MACSource, err error) {
+// newMACSource creates a new MAC source based on the client discovery
+// configuration.  If ARP is not enabled, it returns an empty MAC source.  If
+// ARP is enabled, it currently returns an error since ARP-based MAC source is
+// not implemented.
+func newMACSource(conf *clientDiscoveryConfig) (src client.MACSource, err error) {
 	if conf == nil || conf.ARP == nil || !conf.ARP.Enabled {
 		return client.EmptyMACSource{}, nil
 	}

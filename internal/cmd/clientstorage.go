@@ -76,7 +76,7 @@ func newClientStorage(
 	rdnsConf *rdnsConfig,
 ) (s client.Storage) {
 	staticCli := staticUps.newStaticClients(cacheConf)
-	macStaticCli := macStaticUps.newMacStaticClients(cacheConf)
+	macStaticCli := macStaticUps.newMACStaticClients(cacheConf)
 	hostnameStaticCli := hostnameStaticUps.newHostnameStaticClients(cacheConf)
 
 	var humanIDSrc client.HumanIDSource = client.EmptyHumanIDSource{}
@@ -182,9 +182,9 @@ func (cs staticClients) addStaticClient(
 	cliConf[domain] = client.NewStaticClient(upsConf)
 }
 
-// newMacStaticClients creates a set of static clients based on upsConfs keyed
+// newMACStaticClients creates a set of static clients based on upsConfs keyed
 // by MAC addresses.  c must not be nil.
-func (u macStaticUpstreamConfigs) newMacStaticClients(
+func (u macStaticUpstreamConfigs) newMACStaticClients(
 	c *cacheConfig,
 ) (clients macStaticClients) {
 	clients = make(macStaticClients, len(u))

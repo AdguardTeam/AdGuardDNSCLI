@@ -16,6 +16,10 @@ See also the [v0.2.3 GitHub milestone][ms-v0.2.3].
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
 
+### Security
+
+- Go version has been updated to prevent the possibility of exploiting the Go vulnerabilities fixed in [1.27.5][go-1.27.5].
+
 ### Added
 
 - The new `discovered_hostname` field of the `dns.upstream.groups.*.match` entries allows choosing an upstream group by client's hostname, which is resolved via rDNS.  A match entry must not contain any combinations of `client`, `discovered_mac` and `discovered_hostname`.
@@ -97,6 +101,8 @@ To rollback those changes, remove `client_discovery`, replace or remove all `dis
 - The ARP-based client discovery is not implemented yet.  Do not set `client_discovery.arp.enabled` to `true`, because the server will fail to start with the `creating mac source: unsupported operation` error.
 
 - The `discovered_mac` match field cannot be used yet, since it requires the ARP-based client discovery to be enabled.  Setting `discovered_mac` while `client_discovery.arp.enabled` is `false` leads to a configuration validation error.
+
+[go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
 
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
