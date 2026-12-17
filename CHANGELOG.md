@@ -28,6 +28,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - The new `discovered_mac` field of the `dns.upstream.groups.*.match` entries allows choosing an upstream group by the client's MAC address.  A match entry must not contain both `client` and `discovered_mac`.
 
+### Changed
+
 #### Configuration changes
 
 In this release, the schema version has changed from 4 to 6.
