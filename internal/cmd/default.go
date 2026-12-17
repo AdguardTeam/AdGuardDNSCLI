@@ -93,16 +93,13 @@ const (
 	defaultLogVerbose = false
 )
 
-// Values for the default client discovery configuration.
-const (
-	// defaultARPEnabled is the default value for the ARP-based client discovery
-	// to be enabled.
-	defaultARPEnabled = true
-
-	// defaultARPRefreshInterval is the default interval to refresh the ARP
-	// cache.
-	defaultARPRefreshInterval = 1 * time.Minute
-)
+// defaultClientDiscoveryConf is the default configuration for client discovery.
+var defaultClientDiscoveryConf = &clientDiscoveryConfig{
+	ARP: &arpConfig{
+		Enabled:         true,
+		RefreshInterval: timeutil.Duration(1 * time.Minute),
+	},
+}
 
 // filterInterfaceAddrs gets the addresses as given by [net.InterfaceAddrs] and
 // filters out the ones that are not in the set.  It returns the [ipPortConfig]s
@@ -264,13 +261,8 @@ func newDefaultConfig() (c *configuration, err error) {
 			Timestamp: defaultLogTimestamp,
 			Verbose:   defaultLogVerbose,
 		},
-		SchemaVersion: configmigrate.VersionLatest,
-		ClientDiscovery: &clientDiscoveryConfig{
-			ARP: &arpConfig{
-				Enabled:         defaultARPEnabled,
-				RefreshInterval: timeutil.Duration(defaultARPRefreshInterval),
-			},
-		},
+		SchemaVersion:   configmigrate.VersionLatest,
+		ClientDiscovery: defaultClientDiscoveryConf,
 	}, nil
 }
 

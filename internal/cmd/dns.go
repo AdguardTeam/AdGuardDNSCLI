@@ -200,25 +200,25 @@ func newDNSServiceConfig(
 
 	var macSrc client.MACSource = client.EmptyMACSource{}
 
-	macCache := newMACCache(ctx, baseLogger, cliDisc)
+	macCache := newMACCache(ctx, baseLogger, macStaticUps, cliDisc)
 	if macCache != nil {
 		macSrc = macCache
-	}
 
-	if macCache != nil {
+		macDBLogger := baseLogger.With(slogutil.KeyPrefix, "macdb")
+
 		refreshWorker := service.NewRefreshWorker(&service.RefreshWorkerConfig{
 			Refresher: macCache,
 			Schedule: timeutil.NewConstSchedule(
 				time.Duration(cliDisc.ARP.RefreshInterval),
 			),
 			ErrorHandler: service.NewSlogErrorHandler(
-				baseLogger.With(slogutil.KeyPrefix, "macdb"),
+				macDBLogger,
 				slog.LevelWarn,
 				"refreshing mac cache",
 			),
 		})
 
-		err = refreshWorker.Start(ctx)
+		err = refreshWorker.Start(slogutil.ContextWithLogger(ctx, macDBLogger))
 		if err != nil {
 			return nil, fmt.Errorf("starting refresh worker: %w", err)
 		}
@@ -248,14 +248,17 @@ func newDNSServiceConfig(
 	return dnsConf, nil
 }
 
-// newMACCache creates a new MAC cache if ARP discovery is enabled and initially
-// refreshes it.  l must not be nil.
+// newMACCache creates a new MAC cache if ARP discovery is enabled and there is
+// at least one static MAC upstream configured. It initially refreshes the cache
+// and returns it. If ARP discovery is not enabled or there are no static MAC
+// upstreams, it returns nil.  l must not be nil.
 func newMACCache(
 	ctx context.Context,
 	l *slog.Logger,
+	macStaticUps macStaticUpstreamConfigs,
 	cliDisc *clientDiscoveryConfig,
 ) (c *macdb.Cache) {
-	if cliDisc == nil || cliDisc.ARP == nil || !cliDisc.ARP.Enabled {
+	if cliDisc == nil || cliDisc.ARP == nil || !cliDisc.ARP.Enabled || len(macStaticUps) == 0 {
 		return nil
 	}
 

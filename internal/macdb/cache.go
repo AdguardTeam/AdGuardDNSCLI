@@ -25,8 +25,6 @@ type CacheConfig struct {
 
 // Cache is a MAC address cache that maintains a mapping between IP addresses
 // and their corresponding MAC addresses through interaction with the ARP table.
-//
-// TODO(m.kazantsev):  Use.
 type Cache struct {
 	arp    arp.Interface
 	logger *slog.Logger
@@ -106,7 +104,7 @@ func (c *Cache) Refresh(ctx context.Context) (err error) {
 			return err
 		}
 
-		c.logger.WarnContext(ctx, "non-nil error while retrieving arp table", slogutil.KeyError, err)
+		c.logger.WarnContext(ctx, "failure while retrieving arp table", slogutil.KeyError, err)
 	}
 
 	c.updateTable(ctx, table)

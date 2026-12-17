@@ -170,6 +170,10 @@ func parseConfig(path string) (conf *configuration, err error) {
 		return nil, err
 	}
 
+	if conf.ClientDiscovery == nil {
+		conf.ClientDiscovery = defaultClientDiscoveryConf
+	}
+
 	return conf, nil
 }
 
