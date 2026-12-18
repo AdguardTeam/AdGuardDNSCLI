@@ -6,6 +6,11 @@ client_discovery:
     enabled: true
     # Interval at which the ARP table will be refreshed to detect new clients.
     refresh_interval: 1m
+  # rDNS client discovery settings.
+  rdns:
+    # If true, hostname-based client discovery will be enabled.  It requires the
+    # 'private' upstream group for rDNS lookups.
+    enabled: false
 # DNS server settings.
 dns:
   # DNS results caching settings.
@@ -67,6 +72,9 @@ dns:
         # Matches "www.mycompany.local", "www.jira.mycompany.local",
         # etc.
         match:
+          # If "client_discovery.rdns.enabled" is "true", the entry below can be
+          # uncommented to match clients whose hostname is "nas.office.example":
+          # - discovered_hostname: 'nas.office.example'
           - question_domain: 'mycompany.local'
           # Matches the device with this MAC address.  Requires
           # client_discovery.arp.enabled to be true and an ARP entry for the
@@ -144,4 +152,4 @@ log:
   verbose: false
 # Schema version of this config file.  This is bumped each time the config file
 # format is changed.
-schema_version: 5
+schema_version: 6

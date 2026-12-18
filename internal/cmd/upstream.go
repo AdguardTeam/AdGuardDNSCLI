@@ -51,17 +51,18 @@ func (c *upstreamConfig) Validate() (err error) {
 // indexedMatch is a key for matchSet.  It's essentially an
 // [upstreamMatchConfig] with a lowercased question domain.
 type indexedMatch struct {
-	domain string
-	client netip.Prefix
-	mac    agdcnet.MAC
+	domain   string
+	hostname string
+	client   netip.Prefix
+	mac      agdcnet.MAC
 }
 
 // matchSet maps each match criterion to the name of the group that declared it.
 // A criterion consists of the lowercased question domain, the client prefix,
-// and the discovered MAC address, and is compared exactly.  A criterion that is
-// already present is rejected: the same group yields [errors.ErrDuplicated],
-// another group yields an error that names the conflicting group.  Overlapping
-// but unequal client prefixes are not checked.
+// the discovered MAC address, the discovered hostname, and is compared exactly.
+// A criterion that is already present is rejected: the same group yields
+// [errors.ErrDuplicated], another group yields an error that names the
+// conflicting group.  Overlapping but unequal client prefixes are not checked.
 type matchSet map[indexedMatch]agdc.UpstreamGroupName
 
 // addMatch returns an error if m conflicts with the ones in s.  name is the
@@ -231,14 +232,14 @@ func (c *upstreamGroupConfig) validateAsCustom(s matchSet, n agdc.UpstreamGroupN
 	return errors.Join(errs...)
 }
 
-// validateMatchIfAutodevice appends an error to errs for each match entry that
+// validateMatchIfAutodevice appends an error to orig for each match entry that
 // is invalid when autodevice is enabled.  It returns the updated slice of
 // errors.
-func (c *upstreamGroupConfig) validateMatchIfAutodevice(errs []error) (res []error) {
-	res = errs
+func (c *upstreamGroupConfig) validateMatchIfAutodevice(orig []error) (errs []error) {
+	errs = orig
 
 	if c.Autodevice == nil || !c.Autodevice.Enabled {
-		return res
+		return errs
 	}
 
 	var err error
@@ -247,20 +248,24 @@ func (c *upstreamGroupConfig) validateMatchIfAutodevice(errs []error) (res []err
 			continue
 		}
 
+		const errFmt = "match: at index %d: autodevice enabled: %s should not be set"
+
 		// TODO(m.kazantsev):  Consider combining autodevice and ARP.
-		if m.DiscoveredMAC == (agdcnet.MAC{}) {
-			continue
+		if m.DiscoveredMAC != (agdcnet.MAC{}) {
+			err = fmt.Errorf(errFmt, i, "discovered_mac")
+
+			errs = append(errs, err)
 		}
 
-		err = fmt.Errorf(
-			"match: at index %d: autodevice enabled: discovered_mac should not be set",
-			i,
-		)
+		// TODO(f.setrakov):  Consider combining autodevice and rDNS.
+		if m.DiscoveredHostname != "" {
+			err = fmt.Errorf(errFmt, i, "discovered_hostname")
 
-		res = append(res, err)
+			errs = append(errs, err)
+		}
 	}
 
-	return res
+	return errs
 }
 
 // validateAutodeviceAddress returns an error if address is not a valid URL for
@@ -294,6 +299,9 @@ type upstreamMatchConfig struct {
 	// QuestionDomain is the domain name from request's question to match.
 	QuestionDomain string `yaml:"question_domain"`
 
+	// DiscoveredHostname is the hostname of the client to match.
+	DiscoveredHostname string `yaml:"discovered_hostname"`
+
 	// DiscoveredMAC is the MAC address of the client to match.
 	DiscoveredMAC agdcnet.MAC `yaml:"discovered_mac"`
 }
@@ -315,12 +323,15 @@ func (c *upstreamMatchConfig) validate(s matchSet, name agdc.UpstreamGroupName) 
 func (c *upstreamMatchConfig) validateValues(s matchSet, name agdc.UpstreamGroupName) (err error) {
 	var errs []error
 
-	// TODO(m.kazantsev):  Consider allowing this combination.
-	if c.Client.Prefix != (netip.Prefix{}) && c.DiscoveredMAC != (agdcnet.MAC{}) {
-		err := errors.Error(
-			"client: invalid prefix and discovered_mac combination: both cannot be set",
-		)
-		errs = append(errs, err)
+	errs = c.validateConflicts(errs)
+
+	if c.DiscoveredHostname != "" {
+		hostname := agdcnet.NormalizeHostname(c.DiscoveredHostname)
+
+		err = netutil.ValidateHostname(hostname)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("discovered_hostname: %w", err))
+		}
 	}
 
 	if c.QuestionDomain != "" {
@@ -344,13 +355,50 @@ func (c *upstreamMatchConfig) validateValues(s matchSet, name agdc.UpstreamGroup
 	return errors.Join(errs...)
 }
 
+// validateConflicts appends errors on upstream match config configuration
+// errors.  It checks against any combinations of discovered hostname,
+// discovered MAC, and prefix values.
+//
+// TODO(f.setrakov):  Consider allowing those combinations.
+func (c *upstreamMatchConfig) validateConflicts(orig []error) (errs []error) {
+	errs = orig
+
+	hasPrefix := c.Client.Prefix != (netip.Prefix{})
+	hasMAC := c.DiscoveredMAC != (agdcnet.MAC{})
+	hasHostname := c.DiscoveredHostname != ""
+
+	if hasPrefix && hasMAC {
+		errs = appendConflictErr(errs, "prefix", "discovered_mac")
+	}
+
+	if hasHostname && hasMAC {
+		errs = appendConflictErr(errs, "discovered_hostname", "discovered_mac")
+	}
+
+	if hasHostname && hasPrefix {
+		errs = appendConflictErr(errs, "prefix", "discovered_hostname")
+	}
+
+	return errs
+}
+
+// appendConflictErr appends an error to orig stating that param1 and param2
+// cannot both be set.
+func appendConflictErr(orig []error, param1, param2 string) (errs []error) {
+	return append(
+		orig,
+		fmt.Errorf("invalid %s and %s combination: both cannot be set", param1, param2),
+	)
+}
+
 // toIndexedMatch converts the upstream match configuration to a key for
 // [matchSet].
 func (c *upstreamMatchConfig) toIndexedMatch() (im indexedMatch) {
 	return indexedMatch{
-		domain: strings.ToLower(c.QuestionDomain),
-		client: c.Client.Prefix,
-		mac:    c.DiscoveredMAC,
+		domain:   strings.ToLower(c.QuestionDomain),
+		client:   c.Client.Prefix,
+		mac:      c.DiscoveredMAC,
+		hostname: agdcnet.NormalizeHostname(c.DiscoveredHostname),
 	}
 }
 
@@ -365,6 +413,7 @@ func newUpstreams(
 	staticUps staticUpstreamConfigs,
 	autodeviceUps autodeviceClients,
 	macStaticUps macStaticUpstreamConfigs,
+	hostnameStaticUps hostnameStaticUpstreamConfigs,
 ) (err error) {
 	defer func() { err = errors.Annotate(err, "creating upstreams: %w") }()
 
@@ -393,7 +442,7 @@ func newUpstreams(
 			if g.Autodevice.Enabled {
 				err = g.addAutodeviceGroup(autodeviceUps, opts)
 			} else {
-				err = g.addCommonGroup(staticUps, macStaticUps, opts)
+				err = g.addCommonGroup(staticUps, macStaticUps, hostnameStaticUps, opts)
 			}
 		}
 
@@ -501,11 +550,12 @@ func (c *upstreamGroupConfig) addAutodeviceGroup(
 	return nil
 }
 
-// addCommonGroup adds upstreams configured in c to staticUps and macStaticUps.
-// staticUps and macStaticUps must not be nil.
+// addCommonGroup adds upstreams configured in c to given upstream configs.  All
+// arguments must not be nil.
 func (c *upstreamGroupConfig) addCommonGroup(
 	staticUps staticUpstreamConfigs,
 	macStaticUps macStaticUpstreamConfigs,
+	hostnameStaticUps hostnameStaticUpstreamConfigs,
 	opts *upstream.Options,
 ) (err error) {
 	for i, m := range c.Match {
@@ -516,7 +566,7 @@ func (c *upstreamGroupConfig) addCommonGroup(
 			return fmt.Errorf("match: at index %d: address: %w", i, err)
 		}
 
-		cliConf := clientConfFromStaticUps(m, staticUps, macStaticUps)
+		cliConf := clientConfFromStaticUps(m, staticUps, macStaticUps, hostnameStaticUps)
 
 		domain := strings.ToLower(m.QuestionDomain)
 		_, ok := cliConf[domain]
@@ -549,28 +599,43 @@ func (c *upstreamGroupConfig) addCommonGroup(
 }
 
 // clientConfFromStaticUps returns the client-specific upstream configuration
-// map for the given match.  m, staticUps, and macStaticUps are used to
-// determine the appropriate client-specific configuration.  All arguments must
-// not be nil.
+// map for the given match.  m, staticUps, macStaticUps, and hostnameStaticUps
+// are used to determine the appropriate client-specific configuration.  All
+// arguments must not be nil.
 func clientConfFromStaticUps(
 	m *upstreamMatchConfig,
 	staticUps staticUpstreamConfigs,
 	macStaticUps macStaticUpstreamConfigs,
+	hostnameStaticUps hostnameStaticUpstreamConfigs,
 ) (cliConf map[string]*proxy.UpstreamConfig) {
 	var ok bool
 
-	if m.DiscoveredMAC == (agdcnet.MAC{}) {
+	switch {
+	case m.DiscoveredMAC != (agdcnet.MAC{}):
+		return clientConfFromUps(macStaticUps, m.DiscoveredMAC)
+	case m.DiscoveredHostname != "":
+		return clientConfFromUps(hostnameStaticUps, agdcnet.NormalizeHostname(m.DiscoveredHostname))
+	default:
 		cliConf, ok = staticUps[m.Client.Prefix]
 		if !ok {
 			cliConf = map[string]*proxy.UpstreamConfig{}
 			staticUps[m.Client.Prefix] = cliConf
 		}
-	} else {
-		cliConf, ok = macStaticUps[m.DiscoveredMAC]
-		if !ok {
-			cliConf = map[string]*proxy.UpstreamConfig{}
-			macStaticUps[m.DiscoveredMAC] = cliConf
-		}
+	}
+
+	return cliConf
+}
+
+// clientConfFromUps returns the upstream configuration map for key, creating it
+// if absent.  ups must not be nil.
+func clientConfFromUps[T comparable](
+	ups map[T]staticUpstreams,
+	key T,
+) (cliConf map[string]*proxy.UpstreamConfig) {
+	cliConf, ok := ups[key]
+	if !ok {
+		cliConf = map[string]*proxy.UpstreamConfig{}
+		ups[key] = cliConf
 	}
 
 	return cliConf

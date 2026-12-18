@@ -71,7 +71,7 @@ func (prog *program) Start(_ osservice.Service) (err error) {
 		svcHdlr.add(debugSvc)
 	}
 
-	err = initDNSService(ctx, prog.conf.DNS, prog.baseLogger, svcHdlr, prog.conf.ClientDiscovery)
+	err = initDNSService(ctx, prog.conf, prog.baseLogger, svcHdlr)
 	if err != nil {
 		// Don't wrap the error, since it's informative enough as is.
 		return err

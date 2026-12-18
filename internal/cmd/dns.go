@@ -130,16 +130,15 @@ func (c *ipPortConfig) Validate() (err error) {
 	return validate.NotEmpty("address", c.Address)
 }
 
-// initDNSService creates and starts the DNS service.  c, baseLogger, and
-// svcHdlr must not be nil.
+// initDNSService creates and starts the DNS service.  All arguments must not be
+// nil.  conf must be valid.
 func initDNSService(
 	ctx context.Context,
-	c *dnsConfig,
+	conf *configuration,
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
-	cliDisc *clientDiscoveryConfig,
 ) (err error) {
-	dnsConf, err := newDNSServiceConfig(ctx, c, baseLogger, svcHdlr, cliDisc)
+	dnsConf, err := newDNSServiceConfig(ctx, conf.DNS, baseLogger, svcHdlr, conf.ClientDiscovery)
 	if err != nil {
 		// Don't wrap the error, because it is informative enough as is.
 		return err
@@ -160,8 +159,8 @@ func initDNSService(
 	return nil
 }
 
-// newDNSServiceConfig builds a new DNS configuration.  c must be valid,
-// baseLogger, and svcHdlr  must not be nil.
+// newDNSServiceConfig builds a new DNS configuration.  All arguments must not
+// be nil.  c must be valid.
 func newDNSServiceConfig(
 	ctx context.Context,
 	c *dnsConfig,
@@ -177,11 +176,12 @@ func newDNSServiceConfig(
 	svcHdlr.add(closers)
 
 	var (
-		generalUps    = &proxy.UpstreamConfig{}
-		privateUps    = &proxy.UpstreamConfig{}
-		staticUps     = staticUpstreamConfigs{}
-		autodeviceUps = autodeviceClients{}
-		macStaticUps  = macStaticUpstreamConfigs{}
+		generalUps        = &proxy.UpstreamConfig{}
+		privateUps        = &proxy.UpstreamConfig{}
+		staticUps         = staticUpstreamConfigs{}
+		autodeviceUps     = autodeviceClients{}
+		macStaticUps      = macStaticUpstreamConfigs{}
+		hostnameStaticUps = hostnameStaticUpstreamConfigs{}
 	)
 
 	err = newUpstreams(
@@ -193,6 +193,7 @@ func newDNSServiceConfig(
 		staticUps,
 		autodeviceUps,
 		macStaticUps,
+		hostnameStaticUps,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("classifying upstreams: %w", err)
@@ -234,6 +235,8 @@ func newDNSServiceConfig(
 		c.Cache,
 		macStaticUps,
 		macSrc,
+		hostnameStaticUps,
+		newRDNSConfig(cliDisc),
 	)
 
 	err = cs.Start(ctx)
@@ -275,4 +278,16 @@ func newMACCache(
 	}
 
 	return c
+}
+
+// newRDNSConfig returns appropriate rDNS configuration.  If rDNS configuration
+// is nil, it returns non-nil config with [defaultRDNSEnabled].
+func newRDNSConfig(conf *clientDiscoveryConfig) (rdnsConf *rdnsConfig) {
+	if conf != nil && conf.RDNS != nil {
+		return conf.RDNS
+	}
+
+	return &rdnsConfig{
+		Enabled: defaultRDNSEnabled,
+	}
 }

@@ -47,12 +47,23 @@ type DefaultStorageConfig struct {
 	// needed.
 	MACSource MACSource
 
+	// RDNSResolver is used to make rDNS requests.  It must not be nil.
+	RDNSResolver agdcnet.RDNSResolver
+
 	// DiscoveredMAC is a mapping of discovered MAC addresses to their
 	// corresponding static client configurations.  It is used to keep track of
 	// clients that have been identified based on their MAC addresses during
 	// client discovery.  The keys must be valid MAC addresses.  The values must
 	// be valid static client configurations.
 	DiscoveredMAC map[agdcnet.MAC]StaticClientConfig
+
+	// DiscoveredHostnames is a mapping of discovered hostnames to their
+	// corresponding static client configurations.  It is used to keep track of
+	// clients that have been identified based on rDNS query during client
+	// discovery.  The keys must be valid hostnames normalized using
+	// [agdcnet.NormalizeHostname].  The values must be valid static client
+	// configurations.
+	DiscoveredHostnames map[string]StaticClientConfig
 
 	// UpstreamConstructor is used to construct upstreams from addresses.  It
 	// must not be nil.
@@ -92,6 +103,7 @@ type DefaultStorageConfig struct {
 type DefaultStorage struct {
 	clock timeutil.ClockAfter
 
+	rdnsResolver        agdcnet.RDNSResolver
 	macSource           MACSource
 	humanIDSource       HumanIDSource
 	upstreamConstructor UpstreamConstructor
@@ -116,6 +128,11 @@ type DefaultStorage struct {
 	// be sorted according to the [storedClient.compare].
 	macStatic map[agdcnet.MAC][]*storedClient
 
+	// hostnameStatic stores static clients indexed by their hostnames.  It is
+	// used to quickly find clients based on their hostnames.  Each slice value
+	// must be sorted by [storedClient.domain].
+	hostnameStatic map[string][]*storedClient
+
 	gcDone     chan unit
 	autodevice []*storedAutodeviceClient
 
@@ -136,8 +153,9 @@ type DefaultStorage struct {
 // NewDefaultStorage creates a new properly configured *DefaultStorage.  c must
 // be valid.
 func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage) {
-	static := newStaticClients(c.Static)
-	macStatic := newMACStaticClients(c.DiscoveredMAC)
+	static := newIPStaticClients(c.Static)
+	macStatic := newStaticClients(c.DiscoveredMAC)
+	hostnameStatic := newStaticClients(c.DiscoveredHostnames)
 
 	// Use the number of configured autodevice prefixes as the initial capacity
 	// of the autodevice slice, as it is a good enough estimate for the initial
@@ -161,6 +179,7 @@ func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage) {
 	return &DefaultStorage{
 		clock:               c.Clock,
 		logger:              c.Logger,
+		rdnsResolver:        c.RDNSResolver,
 		macSource:           c.MACSource,
 		humanIDSource:       c.HumanIDSource,
 		upstreamConstructor: c.UpstreamConstructor,
@@ -168,6 +187,7 @@ func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage) {
 		identifyQueue:       newQueue[netip.Addr, *ValidHumanID](),
 		searchQueue:         newQueue[searchRequest, Client](),
 		autodevice:          autodevice,
+		hostnameStatic:      hostnameStatic,
 		macStatic:           macStatic,
 		mu:                  &sync.Mutex{},
 		identified:          map[HumanID]*identity{},
@@ -177,54 +197,57 @@ func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage) {
 	}
 }
 
-// newStaticClients creates and returns the static clients based on the provided
+// newIPStaticClients creates and returns the IP-based static clients from given
 // static.
-func newStaticClients(static map[netip.Prefix]StaticClientConfig) (staticCls []*storedClient) {
+func newIPStaticClients(static map[netip.Prefix]StaticClientConfig) (staticCli []*storedClient) {
 	// Use the number of configured static prefixes as the initial capacity of
 	// the clients slice, as it is a good enough estimate for the initial
 	// capacity.
-	staticCls = make([]*storedClient, 0, len(static))
+	staticCli = make([]*storedClient, 0, len(static))
 
 	for prefix, conf := range static {
 		for domain, client := range conf {
-			cl := &storedClient{
+			cli := &storedClient{
 				client: client,
 				prefix: prefix,
 				domain: domain,
 			}
 
-			staticCls = append(staticCls, cl)
+			staticCli = append(staticCli, cli)
 		}
 	}
-	slices.SortStableFunc(staticCls, (*storedClient).compare)
 
-	return staticCls
+	slices.SortStableFunc(staticCli, (*storedClient).compare)
+
+	return staticCli
 }
 
-// newMACStaticClients creates and returns the MAC-indexed static clients based
-// on the provided discoveredMAC.
-func newMACStaticClients(
-	discoveredMAC map[agdcnet.MAC]StaticClientConfig,
-) (macStatic map[agdcnet.MAC][]*storedClient) {
-	macStatic = make(map[agdcnet.MAC][]*storedClient)
-	for mac, conf := range discoveredMAC {
+// newStaticClients creates and returns the static clients based on the provided
+// static.  It is intended to be used for MAC and hostname static clients.
+//
+// TODO(f.setrakov): DRY with [newIPStaticClients].
+func newStaticClients[T comparable](
+	static map[T]StaticClientConfig,
+) (staticCli map[T][]*storedClient) {
+	staticCli = make(map[T][]*storedClient, len(static))
+	for key, conf := range static {
 		storedClients := make([]*storedClient, 0, len(conf))
 
 		for domain, client := range conf {
-			cl := &storedClient{
+			cli := &storedClient{
 				client: client,
 				domain: domain,
 			}
 
-			storedClients = append(storedClients, cl)
+			storedClients = append(storedClients, cli)
 		}
 
 		slices.SortStableFunc(storedClients, (*storedClient).compare)
 
-		macStatic[mac] = storedClients
+		staticCli[key] = storedClients
 	}
 
-	return macStatic
+	return staticCli
 }
 
 // type check
@@ -246,7 +269,7 @@ func (d *DefaultStorage) Get(
 		return c, true
 	}
 
-	c = d.findStaticClient(addr, questionDomain)
+	c = d.findIPStaticClient(addr, questionDomain)
 	if c != nil {
 		l.DebugContext(ctx, "found static client")
 
@@ -255,12 +278,53 @@ func (d *DefaultStorage) Get(
 
 	l.DebugContext(ctx, "no static client found")
 
+	c = d.matchHostnameStatic(ctx, l, addr, questionDomain)
+	if c != nil {
+		return c, true
+	}
+
 	c = d.findAutodevice(ctx, l, addr, questionDomain)
 	if c != nil {
 		return c, true
 	}
 
 	return nil, false
+}
+
+// matchHostnameStatic finds the first static client matching questionDomain and
+// a PTR hostname of addr.  It returns nil if there is no match or the PTR
+// lookup fails.  l must not be nil.
+func (d *DefaultStorage) matchHostnameStatic(
+	ctx context.Context,
+	l *slog.Logger,
+	addr netip.Addr,
+	questionDomain string,
+) (c Client) {
+	if len(d.hostnameStatic) == 0 {
+		return nil
+	}
+
+	ctx = slogutil.ContextWithLogger(ctx, l)
+	ptrs, err := d.rdnsResolver.LookupPTR(ctx, addr)
+	if err != nil && !errors.Is(err, errors.ErrNoValue) {
+		l.ErrorContext(ctx, "resolving client hostname", slogutil.KeyError, err)
+
+		return nil
+	}
+
+	for _, p := range ptrs {
+		hostname := agdcnet.NormalizeHostname(p.Hostname)
+		c = findStaticClient(hostname, d.hostnameStatic, questionDomain)
+		if c != nil {
+			l.DebugContext(ctx, "found hostname static client")
+
+			return c
+		}
+	}
+
+	l.DebugContext(ctx, "no hostname static client found")
+
+	return nil
 }
 
 // type check
@@ -290,6 +354,7 @@ func (d *DefaultStorage) Shutdown(ctx context.Context) (err error) {
 	}
 
 	errs = d.closeMACStatic(errs)
+	errs = d.closeHostnameStatic(errs)
 
 	for _, c := range d.autodevice {
 		err = c.Close()
@@ -310,12 +375,32 @@ func (d *DefaultStorage) closeMACStatic(orig []error) (res []error) {
 
 	var err error
 	for _, mac := range slices.SortedFunc(maps.Keys(d.macStatic), agdcnet.MAC.Compare) {
-		cls := d.macStatic[mac]
-
-		for _, c := range cls {
+		for _, c := range d.macStatic[mac] {
 			err = c.client.Upstreams().Close()
 			if err != nil {
 				err = fmt.Errorf("closing upstreams for %q and %s: %w", c.domain, mac, err)
+				res = append(res, err)
+			}
+		}
+	}
+
+	return res
+}
+
+// closeHostnameStatic closes all upstreams for hostname static clients and
+// appends any errors encountered to the provided errs slice.  It returns the
+// updated slice of errors.
+//
+// TODO(f.setrakov): DRY with [DefaultStorage.closeMACStatic].
+func (d *DefaultStorage) closeHostnameStatic(orig []error) (res []error) {
+	res = orig
+
+	var err error
+	for _, hostname := range slices.Sorted(maps.Keys(d.hostnameStatic)) {
+		for _, c := range d.hostnameStatic[hostname] {
+			err = c.client.Upstreams().Close()
+			if err != nil {
+				err = fmt.Errorf("closing upstreams for %q and %q: %w", c.domain, hostname, err)
 				res = append(res, err)
 			}
 		}
@@ -355,7 +440,7 @@ func (d *DefaultStorage) findMACStatic(
 		"domain", domain,
 	)
 
-	c = d.findMACStaticClient(mac, domain)
+	c = findStaticClient(mac, d.macStatic, domain)
 	if c != nil {
 		return c
 	}
@@ -365,9 +450,10 @@ func (d *DefaultStorage) findMACStatic(
 	return nil
 }
 
+// findIPStaticClient finds a static client for addr and domain.  c is nil if no
 // findStaticClient finds a static client for addr and domain.  c is nil if no
 // static client exist for addr and domain.
-func (d *DefaultStorage) findStaticClient(addr netip.Addr, domain string) (c Client) {
+func (d *DefaultStorage) findIPStaticClient(addr netip.Addr, domain string) (c Client) {
 	for _, cli := range d.static {
 		if !cli.matches(addr, domain) {
 			continue
@@ -758,14 +844,17 @@ func (c *storedClient) matches(addr netip.Addr, domain string) (ok bool) {
 	return true
 }
 
-// findMACStaticClient searches for a static client by its MAC address and
-// domain.  It returns the first client that matches the given MAC and domain.
-// If no matching client is found, it returns nil.  The domain, if not empty,
-// must be a valid non-FQDN.
-func (d *DefaultStorage) findMACStaticClient(mac agdcnet.MAC, domain string) (client Client) {
-	for _, cl := range d.macStatic[mac] {
-		if matchesDomain(domain, cl.domain) {
-			return cl.client
+// findStaticClient finds matching client in staticClients for given key and
+// domain.  It is intended to be used for MAC and hostname static clients.
+// staticClients must not be nil.
+func findStaticClient[T comparable](
+	key T,
+	staticClients map[T][]*storedClient,
+	domain string,
+) (client Client) {
+	for _, cli := range staticClients[key] {
+		if matchesDomain(domain, cli.domain) {
+			return cli.client
 		}
 	}
 

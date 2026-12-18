@@ -22,13 +22,48 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Added
 
+- The new `discovered_hostname` field of the `dns.upstream.groups.*.match` entries allows choosing an upstream group by client's hostname, which is resolved via rDNS.  A match entry must not contain any combinations of `client`, `discovered_mac` and `discovered_hostname`.
+
 - The client storage now supports identification of clients by their MAC addresses in addition to their IP prefixes.
 
 - The new `discovered_mac` field of the `dns.upstream.groups.*.match` entries allows choosing an upstream group by the client's MAC address.  A match entry must not contain both `client` and `discovered_mac`.
 
+### Changed
+
 #### Configuration changes
 
-In this release, the schema version has changed from 4 to 5.
+In this release, the schema version has changed from 4 to 6.
+
+- The new `client_discovery.rdns.enabled` option enables rDNS-based client discovery.  It defaults to `false`.  When enabled, it requires the `private` upstream group for PTR lookups.
+
+    ```yaml
+    # Before:
+    # …
+    client_discovery:
+      arp:
+        # …
+    schema_version: 5
+
+    # After:
+    client_discovery:
+      arp:
+        # …
+      rdns:
+        enabled: false
+    # …
+    schema_version: 6
+    ```
+
+- The new field `discovered_hostname` has been added to each of `dns.upstream.groups.*.match` objects.  It specifies the hostname of the client to match.
+
+    ```yaml
+    dns:
+      upstream:
+        groups:
+          'office':
+            match:
+            - discovered_hostname: 'nas.office.example'
+    ```
 
 - The new object `client_discovery` has been added.  It contains the `arp` object with the following settings:
 
@@ -36,7 +71,7 @@ In this release, the schema version has changed from 4 to 5.
 
     - `refresh_interval` — the interval at which the ARP table is refreshed to detect new clients.  The default value is `1m`.
 
-  ```yaml
+    ```yaml
     # Before:
     # …
     schema_version: 4
@@ -60,6 +95,8 @@ In this release, the schema version has changed from 4 to 5.
             match:
             - discovered_mac: '00:11:22:33:44:55'
     ```
+
+To rollback those changes, remove `client_discovery`, replace or remove all `discovered_mac` and `discovered_hostname` match entries, and set the `schema_version` to `4`.
 
 [go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
 
