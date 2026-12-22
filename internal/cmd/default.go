@@ -95,13 +95,12 @@ const (
 
 // Values for the default client discovery configuration.
 const (
-	// defaultARPEnabled is the default value for the ARP-based client discovery
-	// to be enabled.
+	// defaultARPEnabled is the default value for the client discovery feature
+	// based on ARP to be enabled.
 	defaultARPEnabled = true
 
-	// defaultARPRefreshInterval is the default interval to refresh the ARP
-	// cache.
-	defaultARPRefreshInterval = 1 * time.Minute
+	// defaultARPRefreshIvl is the default interval to refresh the ARP cache.
+	defaultARPRefreshIvl = timeutil.Duration(1 * time.Minute)
 
 	// defaultRDNSEnabled is the default value for the rDNS-based client
 	// discovery to be enabled.
@@ -272,7 +271,7 @@ func newDefaultConfig() (c *configuration, err error) {
 		ClientDiscovery: &clientDiscoveryConfig{
 			ARP: &arpConfig{
 				Enabled:         defaultARPEnabled,
-				RefreshInterval: timeutil.Duration(defaultARPRefreshInterval),
+				RefreshInterval: defaultARPRefreshIvl,
 			},
 			RDNS: &rdnsConfig{
 				Enabled: defaultRDNSEnabled,

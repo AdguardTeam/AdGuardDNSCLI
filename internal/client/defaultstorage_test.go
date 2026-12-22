@@ -1,6 +1,7 @@
 package client_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/AdguardTeam/golibs/testutil/servicetest"
 	"github.com/AdguardTeam/golibs/timeutil"
+	"github.com/c2h5oh/datasize"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -178,12 +180,8 @@ func TestDefaultStorage_Get_static(t *testing.T) {
 	}}
 
 	for _, tc := range testCases {
-		cs := client.NewDefaultStorage(&client.DefaultStorageConfig{
-			Logger:              testLogger,
-			Clock:               timeutil.SystemClock{},
-			UpstreamConstructor: client.DefaultUpstreamConstructor{},
-			Static:              tc.static,
-			HumanIDSource:       client.EmptyHumanIDSource{},
+		cs := newTestDefaultStorage(t, &client.DefaultStorageConfig{
+			Static: tc.static,
 		})
 
 		// Shutdown closes upstreams, which are shared among subtests, so run it
@@ -357,14 +355,10 @@ func TestDefaultStorage_Get_discoveredMAC(t *testing.T) {
 		},
 	}
 
-	cs := client.NewDefaultStorage(&client.DefaultStorageConfig{
-		Logger:              testLogger,
-		Clock:               timeutil.SystemClock{},
-		UpstreamConstructor: client.DefaultUpstreamConstructor{},
-		Static:              static,
-		DiscoveredMAC:       discoveredMAC,
-		MACSource:           src,
-		HumanIDSource:       client.EmptyHumanIDSource{},
+	cs := newTestDefaultStorage(t, &client.DefaultStorageConfig{
+		Static:        static,
+		DiscoveredMAC: discoveredMAC,
+		MACSource:     src,
 	})
 	servicetest.RequireRun(t, cs, testTimeout)
 
@@ -502,12 +496,9 @@ func TestDefaultStorage_Get_autodevice(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			cs := client.NewDefaultStorage(&client.DefaultStorageConfig{
-				Logger:              testLogger,
-				Clock:               timeutil.SystemClock{},
+			cs := newTestDefaultStorage(t, &client.DefaultStorageConfig{
 				HumanIDSource:       source,
 				UpstreamConstructor: upsCons,
-				Identifiable:        netutil.SubnetSetFunc(client.IsIdentifiable),
 				Autodevice:          tc.autodevice,
 				// Never cleanup in this test.
 				CleanupIvl: 10 * testTimeout,
@@ -533,12 +524,9 @@ func TestDefaultStorage_Get_autodeviceCache(t *testing.T) {
 			}, nil
 		},
 	}
-	cs := client.NewDefaultStorage(&client.DefaultStorageConfig{
-		Logger:              testLogger,
-		Clock:               clock,
-		HumanIDSource:       source,
-		UpstreamConstructor: client.DefaultUpstreamConstructor{},
-		Identifiable:        netutil.SubnetSetFunc(client.IsIdentifiable),
+	cs := newTestDefaultStorage(t, &client.DefaultStorageConfig{
+		Clock:         clock,
+		HumanIDSource: source,
 		Autodevice: map[netip.Prefix]client.AutodeviceClientConfig{
 			{}: testAutodeviceClientConfig,
 		},
@@ -632,12 +620,10 @@ func TestDefaultStorage_SetFinalizer(t *testing.T) {
 		onAddressToUpstream: onAddrToUps,
 	}
 
-	storage := client.NewDefaultStorage(&client.DefaultStorageConfig{
-		Logger:              testLogger,
+	storage := newTestDefaultStorage(t, &client.DefaultStorageConfig{
 		Clock:               clock,
 		HumanIDSource:       source,
 		UpstreamConstructor: upsCons,
-		Identifiable:        netutil.SubnetSetFunc(client.IsIdentifiable),
 		Autodevice: map[netip.Prefix]client.AutodeviceClientConfig{
 			{}: testAutodeviceClientConfig,
 		},
@@ -718,4 +704,44 @@ func newTestStaticClientConf(tb testing.TB, upstreamURL string) (conf *proxy.Cus
 	conf = proxy.NewCustomUpstreamConfig(upsConf, false, 0, false)
 
 	return conf
+}
+
+// newTestDefaultStorage creates a new [client.DefaultStorage] instance for
+// tests.  If conf or any of its required fields are nil, default values are
+// used.
+func newTestDefaultStorage(tb testing.TB, conf *client.DefaultStorageConfig) (cs client.Storage) {
+	tb.Helper()
+
+	conf = cmp.Or(conf, &client.DefaultStorageConfig{})
+	conf.Clock = cmp.Or[timeutil.ClockAfter](conf.Clock, timeutil.SystemClock{})
+	conf.Logger = cmp.Or(conf.Logger, testLogger)
+	conf.MACSource = cmp.Or[client.MACSource](conf.MACSource, client.EmptyMACSource{})
+	conf.RDNSResolver = cmp.Or[agdcnet.RDNSResolver](
+		conf.RDNSResolver,
+		agdcnet.EmptyRDNSResolver{},
+	)
+	conf.UpstreamConstructor = cmp.Or[client.UpstreamConstructor](
+		conf.UpstreamConstructor,
+		client.DefaultUpstreamConstructor{},
+	)
+	conf.HumanIDSource = cmp.Or[client.HumanIDSource](
+		conf.HumanIDSource,
+		client.EmptyHumanIDSource{},
+	)
+
+	if conf.Autodevice != nil {
+		conf.Identifiable = cmp.Or[netutil.SubnetSet](
+			conf.Identifiable,
+			netutil.SubnetSetFunc(client.IsIdentifiable),
+		)
+		conf.CleanupIvl = cmp.Or(conf.CleanupIvl, testTimeout)
+	}
+
+	if conf.CacheEnabled {
+		conf.CacheSize = cmp.Or(conf.CacheSize, 128*datasize.MB)
+	}
+
+	cs = client.NewDefaultStorage(conf)
+
+	return cs
 }

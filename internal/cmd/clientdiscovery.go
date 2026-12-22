@@ -19,7 +19,7 @@ var _ validate.Interface = (*clientDiscoveryConfig)(nil)
 // *clientDiscoveryConfig.
 func (c *clientDiscoveryConfig) Validate() (err error) {
 	if c == nil {
-		return nil
+		return errors.ErrNoValue
 	}
 
 	var errs []error
