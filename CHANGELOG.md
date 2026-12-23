@@ -7,14 +7,21 @@ The format is based on [*Keep a Changelog*](https://keepachangelog.com/en/1.0.0/
 ## [Unreleased]
 
 <!--
-## [v0.2.3] - 2026-12-21 (APPROX.)
+## [v0.2.4] - 2027-01-12 (APPROX.)
 
-See also the [v0.2.3 GitHub milestone][ms-v0.2.3].
+See also the [v0.2.4 GitHub milestone][ms-v0.2.4].
 
-[ms-v0.2.3]: https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/10?closed=1
+[ms-v0.2.4]: https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/10?closed=1
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+<!--
+NOTE: Add new changes ABOVE THIS COMMENT.
+-->
+
+## [v0.2.3] - 2026-12-23
+
+See also the [v0.2.3 GitHub milestone][ms-v0.2.3].
 
 ### Security
 
@@ -99,10 +106,7 @@ In this release, the schema version has changed from 4 to 6.
 To rollback those changes, remove `client_discovery`, replace or remove all `discovered_mac` and `discovered_hostname` match entries, and set the `schema_version` to `4`.
 
 [go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
-
-<!--
-NOTE: Add new changes ABOVE THIS COMMENT.
--->
+[ms-v0.2.3]: https://github.com/AdguardTeam/AdGuardDNSCLI/milestone/10?closed=1
 
 ## [v0.2.2] - 2026-12-07
 
@@ -381,11 +385,12 @@ See also the [v0.0.2 GitHub milestone][ms-v0.0.2].
 - Everything!
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.3...HEAD
-[v0.2.3]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...v0.2.3
+[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.4...HEAD
+[v0.2.4]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.3...v0.2.4
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.3...HEAD
+[v0.2.3]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.2...v0.2.3
 [v0.2.2]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.1...v0.2.2
 [v0.2.1]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.2.0...v0.2.1
 [v0.2.0]:     https://github.com/AdguardTeam/AdGuardDNSCLI/compare/v0.1.1...v0.2.0
