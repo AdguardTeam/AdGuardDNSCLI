@@ -451,8 +451,7 @@ func (d *DefaultStorage) findMACStatic(
 }
 
 // findIPStaticClient finds a static client for addr and domain.  c is nil if no
-// findStaticClient finds a static client for addr and domain.  c is nil if no
-// static client exist for addr and domain.
+// static client exists for addr and domain.
 func (d *DefaultStorage) findIPStaticClient(addr netip.Addr, domain string) (c Client) {
 	for _, cli := range d.static {
 		if !cli.matches(addr, domain) {

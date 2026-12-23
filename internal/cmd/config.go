@@ -272,6 +272,9 @@ func validateUpstreamGroup(
 
 // isARPEnabled checks whether the ARP-based client discovery is enabled in the
 // configuration.  c must not be nil.
+//
+// TODO(m.kazantsev):  Consider making validation through a wrapper that ensures
+// the client discovery configuration is properly initialized.
 func (c *configuration) isARPEnabled() (ok bool) {
 	if c.ClientDiscovery == nil || c.ClientDiscovery.ARP == nil {
 		return false
@@ -282,9 +285,12 @@ func (c *configuration) isARPEnabled() (ok bool) {
 
 // isRDNSEnabled checks whether the rDNS-based client discovery is enabled in
 // the configuration.  c must not be nil.
+//
+// TODO(m.kazantsev):  Consider making validation through a wrapper that ensures
+// the client discovery configuration is properly initialized.
 func (c *configuration) isRDNSEnabled() (ok bool) {
 	if c.ClientDiscovery == nil || c.ClientDiscovery.RDNS == nil {
-		return defaultRDNSEnabled
+		return false
 	}
 
 	return c.ClientDiscovery.RDNS.Enabled

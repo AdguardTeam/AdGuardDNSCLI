@@ -63,7 +63,7 @@ func (c *logConfig) Validate() (err error) {
 		}
 	}
 
-	// TODO(e.burkov):  Add unmarshalling to [slogutil.Format].
+	// TODO(e.burkov):  Add unmarshaling to [slogutil.Format].
 	if _, err = slogutil.NewFormat(string(c.Format)); err != nil {
 		errs = append(errs, err)
 	}

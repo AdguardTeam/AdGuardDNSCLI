@@ -403,7 +403,8 @@ func (c *upstreamMatchConfig) toIndexedMatch() (im indexedMatch) {
 }
 
 // newUpstreams builds the upstreams from conf, filling generalUps, privateUps,
-// staticUps, and autodeviceUps.  All arguments must not be nil.
+// staticUps, autodeviceUps, macStaticUps, and hostnameStaticUps.  All arguments
+// must not be nil.
 func newUpstreams(
 	conf *upstreamConfig,
 	baseLogger *slog.Logger,
@@ -559,35 +560,19 @@ func (c *upstreamGroupConfig) addCommonGroup(
 	opts *upstream.Options,
 ) (err error) {
 	for i, m := range c.Match {
-		var u upstream.Upstream
-		u, err = upstream.AddressToUpstream(c.Address, opts)
-		if err != nil {
-			// Don't wrap the error, because it's informative enough as is.
-			return fmt.Errorf("match: at index %d: address: %w", i, err)
-		}
-
 		cliConf := clientConfFromStaticUps(m, staticUps, macStaticUps, hostnameStaticUps)
 
 		domain := strings.ToLower(m.QuestionDomain)
 		_, ok := cliConf[domain]
 		if ok {
-			if m.DiscoveredMAC != (agdcnet.MAC{}) {
-				return fmt.Errorf(
-					"match: at index %d: for mac %q and domain %q: %w",
-					i,
-					m.DiscoveredMAC,
-					m.QuestionDomain,
-					errors.ErrDuplicated,
-				)
-			}
+			return duplicateMatchErr(m, i)
+		}
 
-			return fmt.Errorf(
-				"match: at index %d: for client %q and domain %q: %w",
-				i,
-				m.Client.Prefix,
-				m.QuestionDomain,
-				errors.ErrDuplicated,
-			)
+		var u upstream.Upstream
+		u, err = upstream.AddressToUpstream(c.Address, opts)
+		if err != nil {
+			// Don't wrap the error, because it's informative enough as is.
+			return fmt.Errorf("match: at index %d: address: %w", i, err)
 		}
 
 		cliConf[domain] = &proxy.UpstreamConfig{
@@ -596,6 +581,38 @@ func (c *upstreamGroupConfig) addCommonGroup(
 	}
 
 	return nil
+}
+
+// duplicateMatchErr returns an error indicating that the given match is
+// duplicated. It uses the index of the match and the match details to construct
+// an informative error message.  m must not be nil.
+func duplicateMatchErr(m *upstreamMatchConfig, idx int) (err error) {
+	switch {
+	case m.DiscoveredMAC != (agdcnet.MAC{}):
+		return fmt.Errorf(
+			"match: at index %d: for mac %q and domain %q: %w",
+			idx,
+			m.DiscoveredMAC,
+			m.QuestionDomain,
+			errors.ErrDuplicated,
+		)
+	case m.DiscoveredHostname != "":
+		return fmt.Errorf(
+			"match: at index %d: for hostname %q and domain %q: %w",
+			idx,
+			m.DiscoveredHostname,
+			m.QuestionDomain,
+			errors.ErrDuplicated,
+		)
+	default:
+		return fmt.Errorf(
+			"match: at index %d: for client %q and domain %q: %w",
+			idx,
+			m.Client.Prefix,
+			m.QuestionDomain,
+			errors.ErrDuplicated,
+		)
+	}
 }
 
 // clientConfFromStaticUps returns the client-specific upstream configuration

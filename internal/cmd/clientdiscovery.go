@@ -41,7 +41,7 @@ var _ validate.Interface = (*arpConfig)(nil)
 // Validate implements the [validate.Interface] interface for *arpConfig.
 func (a *arpConfig) Validate() (err error) {
 	if a == nil {
-		return nil
+		return errors.ErrNoValue
 	}
 
 	if !a.Enabled {
@@ -68,7 +68,7 @@ var _ validate.Interface = (*rdnsConfig)(nil)
 // Validate implements the [validate.Interface] interface for *rdnsConfig.
 func (r *rdnsConfig) Validate() (err error) {
 	if r == nil {
-		return nil
+		return errors.ErrNoValue
 	}
 
 	// TODO(f.setrakov): Add validation once there are fields to validate.

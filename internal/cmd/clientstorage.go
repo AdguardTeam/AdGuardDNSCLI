@@ -79,9 +79,23 @@ func newClientStorage(
 	macStaticCli := macStaticUps.newMACStaticClients(cacheConf)
 	hostnameStaticCli := hostnameStaticUps.newHostnameStaticClients(cacheConf)
 
+	autodeviceNeedsRDNS := len(autodeviceUps) > 0 && len(privateUps.Upstreams) > 0
+
+	var rdnsResolver agdcnet.RDNSResolver = agdcnet.EmptyRDNSResolver{}
+	if rdnsConf.Enabled || autodeviceNeedsRDNS {
+		rdnsResolver = agdcnet.NewDefaultRDNSResolver(&agdcnet.DefaultRDNSResolverConfig{
+			Clock:          timeutil.SystemClock{},
+			UpstreamConfig: privateUps,
+		})
+	}
+
 	var humanIDSrc client.HumanIDSource = client.EmptyHumanIDSource{}
 	if len(autodeviceUps) > 0 {
-		humanIDSrc = newHumanIDSource(privateUps)
+		humanIDSrc = newHumanIDSource(privateUps, rdnsResolver)
+	}
+
+	if !rdnsConf.Enabled {
+		rdnsResolver = agdcnet.EmptyRDNSResolver{}
 	}
 
 	clientStrgConf := &client.DefaultStorageConfig{
@@ -91,7 +105,7 @@ func newClientStorage(
 		DiscoveredMAC:       macStaticCli,
 		MACSource:           macSrc,
 		DiscoveredHostnames: hostnameStaticCli,
-		RDNSResolver:        newRDNSResolver(rdnsConf, privateUps),
+		RDNSResolver:        rdnsResolver,
 		HumanIDSource:       humanIDSrc,
 		Autodevice:          autodeviceUps,
 		UpstreamConstructor: client.DefaultUpstreamConstructor{},
@@ -105,24 +119,13 @@ func newClientStorage(
 	return client.NewDefaultStorage(clientStrgConf)
 }
 
-// newRDNSResolver returns properly initialized rDNS resolver.  conf must not be
-// nil.  If conf.Enabled is true, privateUps must be valid according to
-// [proxy.ValidatePrivateConfig].
-func newRDNSResolver(conf *rdnsConfig, privateUps *proxy.UpstreamConfig) (r agdcnet.RDNSResolver) {
-	if !conf.Enabled {
-		return agdcnet.EmptyRDNSResolver{}
-	}
-
-	return agdcnet.NewDefaultRDNSResolver(&agdcnet.DefaultRDNSResolverConfig{
-		Clock:          timeutil.SystemClock{},
-		UpstreamConfig: privateUps,
-	})
-}
-
 // newHumanIDSource creates a [client.HumanIDSource] based on the given private
 // upstream configuration.  If private has no upstreams, the returned source
-// won't use it.  private must not be nil.
-func newHumanIDSource(private *proxy.UpstreamConfig) (hs client.HumanIDSource) {
+// won't use it.  private and rdnsResolver must not be nil.
+func newHumanIDSource(
+	private *proxy.UpstreamConfig,
+	rdnsResolver agdcnet.RDNSResolver,
+) (hs client.HumanIDSource) {
 	defaultSrc := client.NewDefaultHumanIDSource(&client.DefaultHumanIDSourceConfig{
 		Clock:       timeutil.SystemClock{},
 		ValidityIvl: defaultClientValidityIvl,
@@ -131,11 +134,6 @@ func newHumanIDSource(private *proxy.UpstreamConfig) (hs client.HumanIDSource) {
 	if len(private.Upstreams) == 0 {
 		return defaultSrc
 	}
-
-	rdnsResolver := agdcnet.NewDefaultRDNSResolver(&agdcnet.DefaultRDNSResolverConfig{
-		Clock:          timeutil.SystemClock{},
-		UpstreamConfig: private,
-	})
 
 	rdnsSrc := client.NewRDNSIDSource(&client.RDNSIDSourceConfig{
 		RDNSResolver: rdnsResolver,

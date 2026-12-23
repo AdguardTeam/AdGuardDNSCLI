@@ -58,6 +58,14 @@ func (prog *program) Start(_ osservice.Service) (err error) {
 	)
 
 	svcHdlr := newServiceHandler(prog.done, service.SignalHandlerShutdownTimeout)
+	defer func() {
+		if err != nil {
+			timeoutCtx, cancel := context.WithTimeout(ctx, service.SignalHandlerShutdownTimeout)
+			defer cancel()
+
+			err = errors.WithDeferred(err, svcHdlr.shutdown(timeoutCtx, l))
+		}
+	}()
 
 	if prog.conf.Debug.Pprof.Enabled {
 		debugSvc := debugsvc.New(&debugsvc.Config{

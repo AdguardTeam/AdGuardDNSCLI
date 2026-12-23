@@ -138,7 +138,13 @@ func initDNSService(
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
 ) (err error) {
-	dnsConf, err := newDNSServiceConfig(ctx, conf.DNS, baseLogger, svcHdlr, conf.ClientDiscovery)
+	dnsConf, macCache, err := newDNSServiceConfig(
+		ctx,
+		conf.DNS,
+		baseLogger,
+		svcHdlr,
+		conf.ClientDiscovery,
+	)
 	if err != nil {
 		// Don't wrap the error, because it is informative enough as is.
 		return err
@@ -156,6 +162,29 @@ func initDNSService(
 
 	svcHdlr.add(dnsSvc)
 
+	if macCache != nil {
+		macDBLogger := baseLogger.With(slogutil.KeyPrefix, "macdb")
+
+		refreshWorker := service.NewRefreshWorker(&service.RefreshWorkerConfig{
+			Refresher: macCache,
+			Schedule: timeutil.NewConstSchedule(
+				time.Duration(conf.ClientDiscovery.ARP.RefreshInterval),
+			),
+			ErrorHandler: service.NewSlogErrorHandler(
+				macDBLogger,
+				slog.LevelWarn,
+				"refreshing mac cache",
+			),
+		})
+
+		err = refreshWorker.Start(slogutil.ContextWithLogger(ctx, macDBLogger))
+		if err != nil {
+			return fmt.Errorf("starting refresh worker: %w", err)
+		}
+
+		svcHdlr.add(refreshWorker)
+	}
+
 	return nil
 }
 
@@ -167,10 +196,10 @@ func newDNSServiceConfig(
 	baseLogger *slog.Logger,
 	svcHdlr *serviceHandler,
 	cliDisc *clientDiscoveryConfig,
-) (conf *dnssvc.Config, err error) {
+) (conf *dnssvc.Config, macCache *macdb.Cache, err error) {
 	boot, closers, err := newResolvers(c.Bootstrap, baseLogger)
 	if err != nil {
-		return nil, fmt.Errorf("creating resolvers: %w", err)
+		return nil, nil, fmt.Errorf("creating resolvers: %w", err)
 	}
 
 	svcHdlr.add(closers)
@@ -196,35 +225,13 @@ func newDNSServiceConfig(
 		hostnameStaticUps,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("classifying upstreams: %w", err)
+		return nil, nil, fmt.Errorf("classifying upstreams: %w", err)
 	}
 
 	var macSrc client.MACSource = client.EmptyMACSource{}
-
-	macCache := newMACCache(ctx, baseLogger, macStaticUps, cliDisc)
+	macCache = newMACCache(ctx, baseLogger, macStaticUps, cliDisc)
 	if macCache != nil {
 		macSrc = macCache
-
-		macDBLogger := baseLogger.With(slogutil.KeyPrefix, "macdb")
-
-		refreshWorker := service.NewRefreshWorker(&service.RefreshWorkerConfig{
-			Refresher: macCache,
-			Schedule: timeutil.NewConstSchedule(
-				time.Duration(cliDisc.ARP.RefreshInterval),
-			),
-			ErrorHandler: service.NewSlogErrorHandler(
-				macDBLogger,
-				slog.LevelWarn,
-				"refreshing mac cache",
-			),
-		})
-
-		err = refreshWorker.Start(slogutil.ContextWithLogger(ctx, macDBLogger))
-		if err != nil {
-			return nil, fmt.Errorf("starting refresh worker: %w", err)
-		}
-
-		svcHdlr.add(refreshWorker)
 	}
 
 	cs := newClientStorage(
@@ -236,32 +243,32 @@ func newDNSServiceConfig(
 		macStaticUps,
 		macSrc,
 		hostnameStaticUps,
-		newRDNSConfig(cliDisc),
+		cliDisc.RDNS,
 	)
 
 	err = cs.Start(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("starting client storage: %w", err)
+		return nil, nil, fmt.Errorf("starting client storage: %w", err)
 	}
 
 	svcHdlr.add(cs)
 
 	dnsConf := c.toInternal(baseLogger, cs, generalUps, privateUps, boot)
 
-	return dnsConf, nil
+	return dnsConf, macCache, nil
 }
 
 // newMACCache creates a new MAC cache if ARP discovery is enabled and there is
 // at least one static MAC upstream configured. It initially refreshes the cache
 // and returns it.  If ARP discovery is not enabled or there are no static MAC
-// upstreams, it returns nil.  l must not be nil.
+// upstreams, it returns nil.  l, cliDisc, and cliDisc.ARP must not be nil.
 func newMACCache(
 	ctx context.Context,
 	l *slog.Logger,
 	macStaticUps macStaticUpstreamConfigs,
 	cliDisc *clientDiscoveryConfig,
 ) (c *macdb.Cache) {
-	if cliDisc == nil || cliDisc.ARP == nil || !cliDisc.ARP.Enabled || len(macStaticUps) == 0 {
+	if !cliDisc.ARP.Enabled || len(macStaticUps) == 0 {
 		return nil
 	}
 
@@ -281,16 +288,4 @@ func newMACCache(
 	}
 
 	return c
-}
-
-// newRDNSConfig returns appropriate rDNS configuration.  If rDNS configuration
-// is nil, it returns non-nil config with [defaultRDNSEnabled].
-func newRDNSConfig(conf *clientDiscoveryConfig) (rdnsConf *rdnsConfig) {
-	if conf != nil && conf.RDNS != nil {
-		return conf.RDNS
-	}
-
-	return &rdnsConfig{
-		Enabled: defaultRDNSEnabled,
-	}
 }

@@ -178,7 +178,7 @@ type osProcess struct {
 	// stderr is the truncated standard error of cmd.
 	stderr *bytes.Buffer
 
-	// severity is the severity level this logger process correponds to.  See
+	// severity is the severity level this logger process corresponds to.  See
 	// [severity].
 	severity severity
 }

@@ -267,10 +267,7 @@ func TestDefaultStorage_Get_discoveredHostname(t *testing.T) {
 			onLookupPTR: onLookupPTR,
 		}
 
-		cs := client.NewDefaultStorage(&client.DefaultStorageConfig{
-			Logger:              testLogger,
-			Clock:               timeutil.SystemClock{},
-			UpstreamConstructor: client.DefaultUpstreamConstructor{},
+		cs := newTestDefaultStorage(t, &client.DefaultStorageConfig{
 			RDNSResolver:        resolver,
 			DiscoveredHostnames: discoveredHostnames,
 			Static:              tc.staticConf,
