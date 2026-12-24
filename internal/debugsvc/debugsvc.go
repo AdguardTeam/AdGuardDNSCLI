@@ -78,9 +78,9 @@ func (svc *Service) Start(ctx context.Context) (err error) {
 	defer svc.logger.InfoContext(ctx, "started")
 
 	go func() {
-		err = svc.srv.Start(ctx)
-		if err != nil {
-			panic(fmt.Errorf("debugsvc: %w", err))
+		startErr := svc.srv.Start(ctx)
+		if startErr != nil {
+			panic(fmt.Errorf("starting debugsvc: %w", startErr))
 		}
 	}()
 
