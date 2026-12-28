@@ -217,6 +217,14 @@ func (c *upstreamGroupConfig) validateAsCustom(s matchSet, n agdc.UpstreamGroupN
 		errs = append(errs, validate.NotEmpty("address", c.Address))
 	} else {
 		errs = append(errs, validateAutodeviceAddress(c.Address))
+		if len(c.Match) == 0 {
+			err = fmt.Errorf(
+				"autodevice: match criteria must be specified when autodevice is enabled for %q",
+				n,
+			)
+
+			errs = append(errs, err)
+		}
 	}
 
 	errs = c.validateMatchIfAutodevice(errs)

@@ -15,6 +15,13 @@ See also the [v0.2.4 GitHub milestone][ms-v0.2.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Changed
+
+#### Configuration changes
+
+- Custom upstream groups with `autodevice.enabled` set to true now require at least one `dns.upstream.groups.*.match` entry.Previously, such groups passed validation but produced neither autodevice client configurations nor upstreams. Existing configurations must add a `match` entry or set autodevice.enabled to false for such groups. The predefined default group is unaffected.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

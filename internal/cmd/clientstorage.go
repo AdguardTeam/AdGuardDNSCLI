@@ -79,10 +79,10 @@ func newClientStorage(
 	macStaticCli := macStaticUps.newMACStaticClients(cacheConf)
 	hostnameStaticCli := hostnameStaticUps.newHostnameStaticClients(cacheConf)
 
-	autodeviceNeedsRDNS := len(autodeviceUps) > 0 && len(privateUps.Upstreams) > 0
-
 	var rdnsResolver agdcnet.RDNSResolver = agdcnet.EmptyRDNSResolver{}
-	if rdnsConf.Enabled || autodeviceNeedsRDNS {
+	autodeviceConfigured := len(autodeviceUps) > 0
+	privateConfigured := privateUps != nil && len(privateUps.Upstreams) > 0
+	if privateConfigured && (autodeviceConfigured || rdnsConf.Enabled) {
 		rdnsResolver = agdcnet.NewDefaultRDNSResolver(&agdcnet.DefaultRDNSResolverConfig{
 			Clock:          timeutil.SystemClock{},
 			UpstreamConfig: privateUps,
@@ -90,7 +90,7 @@ func newClientStorage(
 	}
 
 	var humanIDSrc client.HumanIDSource = client.EmptyHumanIDSource{}
-	if len(autodeviceUps) > 0 {
+	if autodeviceConfigured {
 		humanIDSrc = newHumanIDSource(privateUps, rdnsResolver)
 	}
 

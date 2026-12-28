@@ -117,6 +117,8 @@ dns:
           enabled: true
           profile_id: 'abcd1234'
           device_type: 'lnx'
+        # A custom group with autodevice enabled must have at least one match
+        # entry.  The predefined default group does not require match entries.
         # Matches 192.168.4.1, 192.168.4.2, etc.
         match:
           - client: '192.168.4.0/24'
