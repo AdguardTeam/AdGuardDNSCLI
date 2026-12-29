@@ -15,6 +15,15 @@ See also the [v0.2.4 GitHub milestone][ms-v0.2.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Security
+
+- Fixed potential DNS response spoofing when using plain-DNS upstreams over UDP due to low message ID entropy.
+
+  This is [GHSA-cjhf-r4mv-jm8j]. We thank @NotAFlightRisk for reporting this security issue.
+
+[GHSA-cjhf-r4mv-jm8j]: https://github.com/AdguardTeam/dnsproxy/security/advisories/GHSA-cjhf-r4mv-jm8j
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
